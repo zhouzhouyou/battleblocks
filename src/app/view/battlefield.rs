@@ -190,27 +190,6 @@ impl Session {
         Option<(content::Skill, bool)>,
         Option<(content::Skill, bool)>,
     ) {
-        if frame.key(KeyCode::H)
-            && (is_key_down(KeyCode::LeftShift)
-                || is_key_down(KeyCode::RightShift)
-                || is_key_pressed(KeyCode::LeftShift)
-                || is_key_pressed(KeyCode::RightShift))
-        {
-            self.advanced_hints = !self.advanced_hints;
-            self.move_hint_page = 0;
-        }
-        if frame.key(KeyCode::Escape) {
-            self.advanced_hints = false;
-        }
-        if !self.advanced_hints
-            && self.hints_ready(frame)
-            && !self.enemy_turn
-            && frame.clicked(MouseButton::Left)
-            && move_hints_rect().contains(frame.pointer)
-        {
-            self.advanced_hints = true;
-            self.move_hint_page = 0;
-        }
         let hints_ready = self.hints_ready(frame) && self.hint_queue.is_empty();
         let hints_rect = move_hints_rect();
         // The continuous hover region bridges the entry button and its panel,

@@ -8,7 +8,21 @@ impl Session {
                 let bar = Rect::new(panel.x + 12., 124., 200., 39.);
                 if !self.awakened[side as usize] {
                     let tx = bar.x + 200. * content::AWAKENING_LINES[id] as f32 / 100.;
-                    let cx = bar.x + 200. * content::AWAKENING_CAPS[id] as f32 / 100.;
+                    let cap = content::health_cap_in(
+                        id,
+                        content::Rules {
+                            awake: true,
+                            ..self.rules(side)
+                        },
+                    );
+                    let normal = content::health_cap_in(
+                        id,
+                        content::Rules {
+                            awake: false,
+                            ..self.rules(side)
+                        },
+                    );
+                    let cx = bar.x + 200. * cap as f32 / normal as f32;
                     // Independent upper/lower lanes preserve exact values even when equal.
                     draw_line(tx, 142., tx, 146., 1., GOLD);
                     draw_diamond(tx, 141., 5., GOLD, true);
@@ -29,10 +43,39 @@ impl Session {
                     );
                     draw_rectangle(r.x, r.y, r.w, r.h, Color::from_rgba(25, 33, 46, 255));
                     outline(r.x, r.y, r.w, r.h, 1., SKYBLUE);
-                    let line = content::awakening_line(id).to_string();
+                    let line = (content::health_cap_in(
+                        id,
+                        content::Rules {
+                            awake: false,
+                            ..self.rules(side)
+                        },
+                    ) * content::AWAKENING_LINES[id]
+                        / 100)
+                        .to_string();
                     let threshold = content::AWAKENING_LINES[id].to_string();
-                    let cap = content::health_cap(id, true).to_string();
-                    let cap_percent = content::AWAKENING_CAPS[id].to_string();
+                    let cap = content::health_cap_in(
+                        id,
+                        content::Rules {
+                            awake: true,
+                            ..self.rules(side)
+                        },
+                    )
+                    .to_string();
+                    let cap_percent = (content::health_cap_in(
+                        id,
+                        content::Rules {
+                            awake: true,
+                            ..self.rules(side)
+                        },
+                    ) * 100
+                        / content::health_cap_in(
+                            id,
+                            content::Rules {
+                                awake: false,
+                                ..self.rules(side)
+                            },
+                        ))
+                    .to_string();
                     let text = if self.awakened[side as usize] {
                         crate::format_text(self.zh, "hero.current_hp_cap", &[&cap])
                     } else {
@@ -47,8 +90,19 @@ impl Session {
                         label(line, x + 10., 150. + i as f32 * 18., 14., GOLD);
                     }
                 }
-                if content::mana_cap(id, false) < content::mana_cap(id, true)
-                    && !self.awakened[side as usize]
+                if content::mana_cap_in(
+                    id,
+                    content::Rules {
+                        awake: false,
+                        ..self.rules(side)
+                    },
+                ) < content::mana_cap_in(
+                    id,
+                    content::Rules {
+                        awake: true,
+                        ..self.rules(side)
+                    },
+                ) && !self.awakened[side as usize]
                     && Rect::new(panel.x + 12., 165., 200., 30.).contains(frame.pointer)
                 {
                     let x = if side { 548. } else { 256. };
@@ -57,7 +111,14 @@ impl Session {
                         &crate::format_text(
                             self.zh,
                             "hero.mana_locked",
-                            &[&content::mana_cap(id, false).to_string()],
+                            &[&content::mana_cap_in(
+                                id,
+                                content::Rules {
+                                    awake: false,
+                                    ..self.rules(side)
+                                },
+                            )
+                            .to_string()],
                         ),
                         x + 10.,
                         199.,
@@ -68,7 +129,14 @@ impl Session {
                         &crate::format_text(
                             self.zh,
                             "hero.mana_unlocks",
-                            &[&content::mana_cap(id, true).to_string()],
+                            &[&content::mana_cap_in(
+                                id,
+                                content::Rules {
+                                    awake: true,
+                                    ..self.rules(side)
+                                },
+                            )
+                            .to_string()],
                         ),
                         x + 10.,
                         223.,
@@ -478,6 +546,7 @@ impl Session {
         if self.paused {
             ui::draw_pause(self.zh, self.difficulty, frame.pointer);
         }
+        self.draw_roguelike_battle(frame);
         self.interface
             .draw_panel(self.zh, self.muted, self.tiles(), frame.pointer);
         self.console.draw();

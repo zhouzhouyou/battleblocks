@@ -115,7 +115,7 @@ impl Session {
     }
 
     /// Inject one normal player command chosen by the same strategy used by the enemy AI.
-    fn headless_auto_command(&mut self, frame: &mut Frame) {
+    pub(super) fn headless_auto_command(&mut self, frame: &mut Frame) {
         if self.enemy_turn
             || self.paused
             || self.hp == 0

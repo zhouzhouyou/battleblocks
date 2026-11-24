@@ -379,3 +379,164 @@ projectile.shot_name	{0} · {1}	{0} · {1}
 projectile.ammo.error	Choose solid or explosive ammunition	弹丸类型应为 solid 或 explosive
 projectile.controls.ammo	Drag sling · Arrows adjust · Tab switches rounds	拖动弹弓 · 方向键微调 · Tab切换弹丸
 projectile.plan_shot	{0} · {1}° · {2}%	{0} · {1}° · {2}%
+build.exit	Return to hero selection	返回选角
+build.new	New run	重新挑战
+build.speed1	Speed ×1	速度 ×1
+build.speed4	Speed ×4	速度 ×4
+build.speed12	Speed ×12	速度 ×12
+settings.battle_speed	Battle speed	战斗速度
+settings.battle_speed_help	Applies immediately to combat, animations and AI pacing.	立即调整战斗、动画与 AI 行动等待速度。
+rogue.start	Construction Demo [B]	构筑 Demo [B]
+rogue.new	New [B]	新局 [B]
+rogue.continue	Continue [C]	继续 [C]
+rogue.daily	Daily seed	每日种子
+rogue.title	BOUNTY TRAIL · Slingshot skill disc	悬赏之路 · 弹弓手构筑
+rogue.stats	HP {0}/{1} · Gold {2} · Pending {3} · Heat {4}	生命 {0}/{1} · 金币 {2} · 待放置 {3} · 升阶 {4}
+rogue.boss	Final boss	最终首领
+rogue.elite	Elite encounter	精英悬赏
+rogue.encounter	Bounty {0}	悬赏 {0}
+rogue.perk	{0} · T{1}	{0} · T{1}
+rogue.tier	T{0}	T{0}
+rogue.seed.solid	SOLID SHOT|Trace the valuable tiles.|Build piercing rewards|and control your trajectory.|Click to begin.	实弹路线|沿轨迹寻找高价值方块。|提高穿透收益，|调整弹道与发射角度。|点击选择
+rogue.seed.blast	BLAST SHOT|Choose where to detonate.|Unlock heavy explosive ammo|before awakening.|Click to begin.	爆破路线|选择爆心，经营覆盖范围。|提前解锁重型爆弹，|强化范围与爆炸收益。|点击选择
+rogue.seed.help	Three chapters, 18 bounties.|Three matching tree + tier|in a row or column: upgrade.|Skills on the disc are active.|HP persists between fights.|Mana resets to 40 (80 with Mana keystone).|Manual combat; auto optional.	三章共十八场，章末迎战首领。|同树同阶横纵三连可升级。|技能盘内的技能全部生效。|战间生命保留，魔力重置40（魔力质变时80）。|默认手动，可切自动战斗。
+rogue.threat.zombie	Threat: healing and endurance	威胁：恢复与持久战
+rogue.threat.imp	Threat: healing converted to attacks	威胁：治疗转攻击
+rogue.threat.demon	Threat: concentrated burst damage	威胁：集中爆发伤害
+rogue.threat.wizard	Threat: powerful mana-fueled skills	威胁：高魔力技能压制
+rogue.threat.elf	Threat: ranged damage and healing	威胁：远程攻击与治疗
+rogue.threat.goblin	Threat: resource theft	威胁：掠夺棋盘资源
+rogue.hidden	Incomplete intel|HP/MP hidden; highest reward	情报不完整|生命魔力未知，赏金最高
+rogue.intel	Starting HP {0}|Mana cap {1}	初始生命 {0}|基础魔力上限 {1}
+rogue.bounty	Bounty: {0} gold	悬赏：{0} 金币
+rogue.tree.solid	Reward focus: solid shot	奖励倾向：实弹
+rogue.tree.blast	Reward focus: blast shot	奖励倾向：爆破
+rogue.tree.healing	Reward focus: healing	奖励倾向：恢复
+rogue.tree.mana	Reward focus: mana	奖励倾向：魔力
+rogue.route.help	Click a bounty to fight. Visit ONE shop, forge or event before this encounter.	点击悬赏开战。每场前可选商店、铸造或事件一次，也可直接战斗。
+rogue.shop	Visit shop	前往商店
+rogue.forge	Visit forge	前往铸造
+rogue.disc	Inspect skill disc	查看技能盘
+rogue.fusion	Fusion · choose your upgrade	技能合成 · 选择升级方向
+rogue.fusion.help	Consume {0} skills, gain 1; free {1} cells.	消耗 {0} 个技能，获得 1 个，腾出 {1} 格。
+rogue.fusion.place	Place upgraded skill	放置升级技能
+rogue.fusion.place.help	Click any empty cell to place the upgraded block.	点击任意空格放置升级后的技能方块。
+rogue.reroll	Reroll one alternative · once	重选一个转型候选 · 一次
+rogue.place	Place your next skill	放置待选技能
+rogue.rotate	Next pending skill	切换待放技能
+rogue.skip	Discard this reward	放弃此技能
+rogue.replace	Replace selected skill	替换选中技能
+rogue.place.help	Click an empty cell to place.|Click an occupied cell, then Replace.|Matching group and tier merge in lines.|Neutral skills substitute for any group.|Pending rewards do not grant effects.	点击空格放置技能。|点已有技能，再点替换可覆盖。|同组同阶横纵三连触发合成。|中立技能可替代任意组。|待放技能不生效，离开前需处理。
+rogue.price	{0} · 25 gold	{0} · 25 金币
+rogue.sold	Sold out	已售出
+rogue.buy.hp	Heal potion · 20	治疗药水 · 20
+rogue.buy.mp	Mana potion · 20	魔力药水 · 20
+rogue.buy.cooldown	Cooldown potion · 20	冷却药水 · 20
+rogue.forge.help	One free move, swap or dismantle.|Same group + tier: 3 in a line; neutral wildcard.|Select a skill, then its destination.|Five-tile fusion grants a free action.	免费移动、交换或拆解一次。|同组同阶三连升级；中立可当万能件。|先选技能，再点目标位置。|五消及以上额外赠送整理机会。
+rogue.disc.help	All placed skills grant their effects.|Same group + tier: 3 in a line; neutral wildcard.|Moving requires a forge or free action.|Choose a bounty when ready.	已放置技能全部生效。|同组同阶三连升级；中立可当万能件。|整理需铸造房或免费整理机会。|准备好后选择下一张悬赏。
+rogue.moves	Free actions {0} · Next paid action {1} gold	免费整理 {0} 次 · 额外整理 {1} 金币
+rogue.dismantle	Dismantle selected skill	拆解选中技能
+rogue.route	Choose next bounty	选择下一份悬赏
+rogue.disc.footer	Same group + tier · neutral wildcard · 3 in a line · T3 cap	同组同阶三连升级 · 中立万能件 · 不下落 · 最高 T3
+rogue.victory	Trail completed · Boss defeated	挑战完成 · 首领已击败
+rogue.defeat	Your trail ends here	本次悬赏之路结束
+rogue.end.help	Try a different route or combine both.|A fresh run begins with a new skill disc.	可以尝试另一条路线，或组合实弹与爆破。|重新开始会重置技能盘、金币与挑战进度。
+rogue.auto.on	Auto: ON	自动：开启
+rogue.auto.off	Auto: OFF	自动：关闭
+rogue.battle.stage	Bounty {0}/18	悬赏 {0}/18
+rogue.potion.hp	Heal 150 · {0} left	治疗150 · 剩余{0}
+rogue.potion.mp	Mana +60 · {0} left	魔力+60 · 剩余{0}
+rogue.potion.cooldown	Reset cooldowns · {0} left	清空冷却 · 剩余{0}
+rogue.battle_note	Aim or match tiles; potions below.	瞄准或交换消除；药水见棋盘下方。
+rogue.velocity	Launch speed	初速强化
+rogue.pierce	Piercing yield	穿透增伤
+rogue.precision	Mana recovery	精准回魔
+rogue.radius	Blast radius	爆炸半径
+rogue.blast_yield	Blast yield	爆破收益
+rogue.economy	Efficient casting	施法节流
+rogue.remedy	Healing tiles	治疗强化
+rogue.regeneration	Regeneration	回合恢复
+rogue.rest	Battle recovery	战后恢复
+rogue.channel	Mana tiles	魔力强化
+rogue.flow	Mana flow	回合回魔
+rogue.reservoir	Mana reservoir	魔力上限
+rogue.ballistics	Angle control	弹道控制
+rogue.fuse	Long fuse	延长引信
+rogue.vitality	Vitality	生命上限
+rogue.meditation	Battle channel	战意回魔
+rogue.fortune	Fortune	财富
+rogue.resolve	Resolve	坚韧
+rogue.focus	Focus	专注
+rogue.recovery	Recovery	战后调养
+rogue.armor_pierce	Armor Piercing	穿甲爆破
+rogue.kindle	Kindle	余烬回春
+rogue.conduit	Conduit	节流蓄能
+rogue.vital_flow	Vital Flow	生命洪流
+rogue.group.neutral	Neutral	中立
+rogue.group.cross	Cross	交叉
+rogue.keystone.solid	Solid: every shot detonates	实弹：每发弹丸都会爆炸
+rogue.keystone.blast	Blast: wider, stronger explosions	爆破：爆炸范围与收益提高
+rogue.keystone.healing	Healing: +10 HP each turn end	恢复：回合结束恢复10
+rogue.keystone.mana	Mana: start with 80 mana	魔力：开局80魔力
+rogue.keystones	Keystones: {0}	质变：{0}
+rogue.desc.fortune	After a victory: +{1} gold.	战斗胜利后获得 {1} 金币。
+rogue.desc.resolve	Max HP +{9}.	生命上限增加 {9}。
+rogue.desc.focus	Mana cap +{6}.	魔力上限增加 {6}。
+rogue.desc.recovery	After a victory: restore {2} HP.	战斗胜利后恢复 {2} 生命。
+rogue.desc.armor_pierce	Explosion damage yield +{4}%.	爆炸伤害收益提高 {4}%。
+rogue.desc.kindle	Explosion healing yield +{4}%.	爆炸治疗收益提高 {4}%。
+rogue.desc.conduit	Direct projectile mana yield +{4}%.	直接穿透魔力收益提高 {4}%。
+rogue.desc.vital_flow	Turn end: heal {5} and gain {5} mana.	回合结束恢复 {5} 生命并获得 {5} 魔力。
+rogue.desc.velocity	Both slingshots: launch speed +{8}%.	两种弹弓初速提高 {8}%。
+rogue.desc.pierce	Direct projectile damage yield +{2}%.|Explosion yield is unchanged.	直接穿透伤害收益提高 {2}%。|爆炸收益不受此加成。
+rogue.desc.precision	Direct projectile mana yield +{3}%.	直接穿透魔力收益提高 {3}%。
+rogue.desc.radius	Unlock heavy explosive ammo.|Blast radius +{7} tiles.	提前解锁重型爆弹。|爆炸半径增加 {7} 格。
+rogue.desc.blast_yield	Unlock heavy explosive ammo.|All explosion resource yields +{4}%.	提前解锁重型爆弹。|爆炸各资源收益提高 {4}%。
+rogue.desc.economy	Both slingshots cost {5} less mana.|Minimum skill cost: 5 mana.	两种弹弓的魔力费用减少 {5}。|费用最低保留 5 魔力。
+rogue.desc.remedy	Pure healing tiles: +{0} HP per tile.|T2/T3 also affect mixed healing tiles.	纯治疗方块每格额外恢复 {0} 生命。|T2/T3 扩展至含治疗的复合方块。
+rogue.desc.regeneration	At the end of your turn: heal {1} HP.	自己的回合结束时恢复 {1} 生命。
+rogue.desc.rest	After a victory: restore {2} HP.|Healing cannot exceed your HP cap.	战斗胜利后恢复 {2} 生命。|不会超过生命上限。
+rogue.desc.channel	Pure mana tiles: +{0} mana per tile.|T2/T3 also affect mixed mana tiles.	纯魔力方块每格额外获得 {0} 魔力。|T2/T3 扩展至含魔力的复合方块。
+rogue.desc.flow	At the end of your turn: gain {1} mana.	自己的回合结束时获得 {1} 魔力。
+rogue.desc.reservoir	Mana cap +{6}.|Starting mana remains 40.	魔力上限增加 {6}。|开战魔力仍为 40。
+rogue.desc.ballistics	Widen both aiming limits by {0} degrees.	瞄准角度上下边界各扩展 {0} 度。
+rogue.desc.fuse	Explosive fuse lasts {10}s longer.|Requires an unlocked explosive shot.	爆弹自动引信延长 {10} 秒。|需已解锁爆弹，落地仍会引爆。
+rogue.desc.vitality	Max HP +{9}.	生命上限增加 {9}。
+rogue.desc.meditation	Damage + mana mixed tiles:|gain {5} extra mana per tile.	伤害＋魔力复合方块：|每格额外获得 {5} 魔力。
+rogue.chapter	Chapter {0}/3	第 {0}/3 章
+rogue.seed	Seed {0}	种子 {0}
+rogue.rating	Rating {0}	评级 {0}
+rogue.rating.s	S	S
+rogue.rating.a	A	A
+rogue.rating.b	B	B
+rogue.final_stats	Seed {0} · Heat {1}	种子 {0} · 升阶 {1}
+rogue.shop.reroll	Reroll shop · 10 gold	刷新商店 · 10 金币
+rogue.event	Visit event	前往事件
+rogue.event.help	One encounter room: choose a risk or a rest. Shop and forge are closed for this encounter.	每次战间只能选一个房间：事件、商店或铸造。选择事件后本场不再开放商店和铸造。
+rogue.event.rest	Wayside rest	路旁休整
+rogue.event.rest.heal	Recover 30% HP	恢复30%生命
+rogue.event.rest.cap	Max HP +10	生命上限+10
+rogue.event.shrine	Blood shrine	血祭神龛
+rogue.event.shrine.pay	Pay 15% max HP: gain a T2 skill	支付15%最大生命：获得T2技能
+rogue.event.shrine.leave	Leave	离开
+rogue.event.gamble	Bounty gambler	悬赏赌徒
+rogue.event.gamble.pay	Pay 30 gold: 50% chance of a T2 skill	支付30金币：50%获得T2技能
+rogue.event.gamble.leave	Leave	离开
+rogue.chapter_boss	Chapter boss	章节首领
+rogue.auto.hints	Auto: hints paused	自动：提示暂停
+rogue.kind.normal	Bounty	悬赏
+rogue.mirror	Mirror Slingshot	镜影弹弓手
+rogue.threat.mirror	Threat: your own build	威胁：你自己的构筑
+rogue.enemy.build	Enemy build: {0}	敌方构筑：{0}
+rogue.enemy.mirror	Enemy build mirrors your disc	敌方构筑复制你的技能盘
+rogue.modifier.enemy_mana	Enemy starts with 40 mana	敌方开局获得 40 魔力
+rogue.modifier.no_potions	Potions disabled this fight	本场禁用战斗药水
+rogue.potion.locked	Potions disabled this fight	本场禁用战斗药水
+rogue.reward.title	Choose one reward	选择一项奖励
+rogue.reward.help	Pick one offer; also gain a random T1 of your route.|Elite and boss contracts include a T2 offer.	选择一项；另获得一张本路线随机 T1。|精英与首领悬赏含一张 T2。
+rogue.reward.skip	Skip · +20 gold	放弃 · +20 金币
+rogue.contract.swift	Contract: win within 8 rounds · +30 gold	合同：8 回合内获胜 · +30 金币
+rogue.contract.unscathed	Contract: finish above 50% HP · +30 gold	合同：结束时生命高于 50% · +30 金币
+rogue.contract.done	Contract complete · +{0} gold	合同完成 · +{0} 金币
+rogue.contract.failed	Contract not met	合同未完成
+rogue.route.boss_help	A forced contract: no other bounty this stage.|One shop, forge or event is still available.	首领悬赏：本场无法回避，也没有其他候选。|仍可先访问一次商店、铸造或事件。

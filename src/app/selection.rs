@@ -2,6 +2,14 @@ use super::*;
 impl Session {
     pub(super) fn menu(&mut self, frame: &Frame) -> bool {
         if self.choosing {
+            if self.roguelike_requested(frame) {
+                self.start_roguelike();
+                return true;
+            }
+            if self.continue_requested(frame) {
+                self.continue_roguelike();
+                return true;
+            }
             if let Some(audio) = &self.audio {
                 audio.playing(false);
                 audio.stop_speech();
@@ -234,6 +242,9 @@ impl Session {
                         self.interface.hero_scroll,
                         self.awake_textures[0].as_ref(),
                     );
+                }
+                if !self.interface.opponent_step {
+                    self.draw_roguelike_entry(frame);
                 }
                 self.interface
                     .draw_top(true, self.muted, self.paused, frame.pointer, self.zh);

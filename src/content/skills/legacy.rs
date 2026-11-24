@@ -136,7 +136,7 @@ pub(super) fn cast(
     let original = *b;
     let mut e = effect(skill, b, target);
     if skill == Skill::Guard {
-        e.hp = health_cap(ctx.hero, ctx.rules.awake) / 5;
+        e.hp = health_cap_in(ctx.hero, ctx.rules) / 5;
     }
     let mut batch = RewardBatch::default();
     let tile_events = |position: (usize, usize), gains: (i32, i32, i32)| {

@@ -1,5 +1,15 @@
 use super::*;
 impl Session {
+    pub(super) fn queue_hint_plan_at(&mut self, point: Vec2) -> bool {
+        let ranked = self.ranked_ai_plans(false);
+        let plans = &ranked[..ranked.len().min(6)];
+        let Some(i) = hints::plan_row_at(plans, self.move_hint_page, point) else {
+            return false;
+        };
+        self.hint_queue = plans[i].steps.clone().into();
+        self.selected = None;
+        true
+    }
     pub(super) fn hint_action(
         &mut self,
         frame: &mut Frame,
@@ -13,11 +23,7 @@ impl Session {
                 && self.targeting.is_none()
                 && self.hint_queue.is_empty()
             {
-                let ranked = self.ranked_ai_plans(false);
-                let plans = &ranked[..ranked.len().min(6)];
-                if let Some(i) = hints::plan_row_at(plans, self.move_hint_page, frame.pointer) {
-                    self.hint_queue = plans[i].steps.clone().into();
-                    self.selected = None;
+                if self.queue_hint_plan_at(frame.pointer) {
                     frame.block_input = true;
                 }
             }

@@ -310,7 +310,7 @@ pub fn draw(
     label(
         tr_key(zh, "ui.selection.group_hint"),
         26.,
-        624.,
+        640.,
         18.,
         LIGHTGRAY,
     );

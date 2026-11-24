@@ -70,7 +70,13 @@ pub fn preview_rewards_in(
     let mut health = hp;
     let mut actor_awake = rules.awake;
     let paid_hit = if rules.opponent.is_some() {
-        take_damage(hero, &mut health, &mut actor_awake, pay.blood)
+        take_damage_in(
+            hero,
+            &mut health,
+            &mut actor_awake,
+            pay.blood,
+            rules.construction,
+        )
     } else {
         health -= pay.blood;
         DamageResult::default()
@@ -335,6 +341,8 @@ pub fn preview_clear_in(
                 rules = next;
             } else if let Some((id, awake)) = rules.opponent {
                 let other = Rules {
+                    construction: rules.opponent_construction,
+                    opponent_construction: rules.construction,
                     actor_enemy: side,
                     awake,
                     opponent: Some((hero, rules.awake)),
@@ -350,7 +358,13 @@ pub fn preview_clear_in(
                 opponent = settled.actor_hp;
                 opponent_mana = settled.actor_mp;
                 health = settled.opponent_hp;
-                let hit = take_damage(hero, &mut health, &mut rules.awake, settled.damage);
+                let hit = take_damage_in(
+                    hero,
+                    &mut health,
+                    &mut rules.awake,
+                    settled.damage,
+                    rules.construction,
+                );
                 awakens_self |= hit.awakened;
             }
         }

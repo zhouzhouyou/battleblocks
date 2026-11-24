@@ -38,7 +38,16 @@ pub fn handle(
         (AbilityId::Passive(Passive::Grudge), RuleEvent::Reach { depth }) => {
             **depth += [80, 60, 40]
                 .iter()
-                .filter(|&&p| ctx.hp * 100 <= health_cap(ctx.hero, true) * p)
+                .filter(|&&p| {
+                    ctx.hp * 100
+                        <= health_cap_in(
+                            ctx.hero,
+                            Rules {
+                                awake: true,
+                                ..ctx.rules
+                            },
+                        ) * p
+                })
                 .count()
         }
         _ => {}

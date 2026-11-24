@@ -95,6 +95,7 @@ fn config(skill: Skill, rules: Rules) -> ProjectileConfig {
         .find(|(s, a, _)| *s == skill && *a == rules.awake)
         .expect("projectile phase configuration")
         .2;
+    let config = roguelike::projectile(&rules.construction.perks, skill, config);
     ProjectileConfig {
         from_right: rules.launch_from_right,
         gravity_direction: rules.board_mechanics.gravity(),
@@ -153,6 +154,17 @@ pub fn handle(
     let AbilityId::Active(skill) = id else {
         return;
     };
+    if let RuleEvent::SkillCost {
+        skill: requested,
+        value,
+    } = event
+    {
+        if *requested == skill {
+            **value = (**value
+                - roguelike::power(&ctx.rules.construction.perks, roguelike::Kind::Economy) * 2)
+                .max(5);
+        }
+    }
     match event {
         RuleEvent::Profile { value } => {
             value.projectile = Some(config(skill, ctx.rules));

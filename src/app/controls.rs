@@ -20,6 +20,7 @@ impl Session {
         }
         frame.pause_click = false;
         if self.paused
+            && !self.roguelike_between_battles()
             && !self.choosing
             && !frame.was_console_open
             && !self.console.open
@@ -46,6 +47,7 @@ impl Session {
         // Buttons on the victory/defeat box, which is drawn only while not paused.
         frame.over_click = false;
         if (self.hp == 0 || self.enemy == 0)
+            && !self.roguelike_between_battles()
             && !self.paused
             && !self.choosing
             && !frame.pause_click
@@ -90,10 +92,17 @@ impl Session {
                 audio.stop_speech();
             }
         }
+        if !self.choosing && !self.roguelike_between_battles() {
+            self.plan_hint_input(frame);
+        }
         self.apply_restart_command(frame);
     }
     pub(super) fn apply_restart_command(&mut self, frame: &Frame) {
         if frame.key(KeyCode::R) || frame.restart_command {
+            if self.rogue.is_some() {
+                self.start_roguelike();
+                return;
+            }
             let before = self.snapshot();
             self.reset_battle();
             self.console

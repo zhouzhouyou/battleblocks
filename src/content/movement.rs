@@ -152,8 +152,8 @@ pub fn usable_skills_in(board: &Board, hero: usize, hp: i32, mp: i32, rules: Rul
                         || copy != *board
                         || e.armed
                         || e.damage > 0
-                        || (e.hp > pay.blood && hp - pay.blood < health_cap(hero, rules.awake))
-                        || (mp - pay.mana + e.mp).min(mana_cap(hero, rules.awake)) > mp
+                        || (e.hp > pay.blood && hp - pay.blood < health_cap_in(hero, rules))
+                        || (mp - pay.mana + e.mp).min(mana_cap_in(hero, rules)) > mp
                 })
             })
         })

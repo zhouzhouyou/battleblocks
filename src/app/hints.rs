@@ -367,3 +367,88 @@ mod plan_regression_tests {
         assert!(s.hint_queue.is_empty());
     }
 }
+
+impl Session {
+    pub(super) fn set_plan_hints(&mut self, enabled: bool) {
+        self.advanced_hints = enabled;
+        self.move_hint_page = 0;
+        self.hint_queue.clear();
+        if enabled {
+            self.targeting = None;
+            self.target_anchor = None;
+            self.projectile_aim = None;
+            self.projectile_drag = false;
+            self.selected = None;
+        }
+    }
+    pub(super) fn plan_hint_input(&mut self, frame: &Frame) {
+        if frame.interactive && !frame.block_input && frame.plan_hint_toggle {
+            self.set_plan_hints(!self.advanced_hints);
+        } else if frame.key(KeyCode::Escape) {
+            self.set_plan_hints(false);
+        } else if !self.advanced_hints
+            && !self.enemy_turn
+            && frame.clicked(MouseButton::Left)
+            && move_hints_rect().contains(frame.pointer)
+            && self.hints_ready(frame)
+        {
+            self.set_plan_hints(true);
+        }
+    }
+}
+
+// macOS can report Shift only in the H event's modifiers (without a separate
+// left/right modifier event). Preserve that event instead of sampling held keys.
+#[derive(Default)]
+struct HintShortcut {
+    pressed: bool,
+}
+impl macroquad::miniquad::EventHandler for HintShortcut {
+    fn update(&mut self) {}
+    fn draw(&mut self) {}
+    fn key_down_event(&mut self, key: KeyCode, mods: macroquad::miniquad::KeyMods, repeat: bool) {
+        self.pressed |= key == KeyCode::H && mods.shift && !repeat;
+    }
+}
+pub(super) fn plan_hint_shortcut() -> bool {
+    thread_local! { static SUBSCRIBER: std::cell::Cell<Option<usize>> = const {std::cell::Cell::new(None)}; }
+    SUBSCRIBER.with(|subscriber| {
+        let id = subscriber.get().unwrap_or_else(|| {
+            let id = macroquad::input::utils::register_input_subscriber();
+            subscriber.set(Some(id));
+            id
+        });
+        let mut shortcut = HintShortcut::default();
+        macroquad::input::utils::repeat_all_miniquad_input(&mut shortcut, id);
+        shortcut.pressed
+    })
+}
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+    use macroquad::miniquad::{EventHandler, KeyMods};
+    #[test]
+    fn hints_shortcut_uses_event_modifiers_without_needing_held_shift() {
+        let mut key = HintShortcut::default();
+        key.key_down_event(KeyCode::H, KeyMods::default(), false);
+        assert!(!key.pressed);
+        key.key_down_event(
+            KeyCode::H,
+            KeyMods {
+                shift: true,
+                ..Default::default()
+            },
+            true,
+        );
+        assert!(!key.pressed);
+        key.key_down_event(
+            KeyCode::H,
+            KeyMods {
+                shift: true,
+                ..Default::default()
+            },
+            false,
+        );
+        assert!(key.pressed);
+    }
+}

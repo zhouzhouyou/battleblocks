@@ -148,6 +148,16 @@ pub fn blood_cost(hero: usize, awake: bool, missing: i32) -> i32 {
 }
 
 pub fn payment_in(hero: usize, hp: i32, mp: i32, skill: Skill, rules: Rules) -> Option<Payment> {
+    if rules.construction != Construction::default()
+        && rules
+            .repeat_casts
+            .iter()
+            .map(|&count| usize::from(count))
+            .sum::<usize>()
+            >= 32
+    {
+        return None;
+    }
     let missing = (skill_cost_in(hero, skill, rules) - mp).max(0);
     let mut blood = missing * 2;
     let mut allowed = missing == 0;
@@ -263,6 +273,8 @@ pub fn settle_batch_in(
                     rules.opponent_mp,
                     Rules {
                         awake,
+                        construction: rules.opponent_construction,
+                        opponent_construction: rules.construction,
                         board_mechanics: rules.board_mechanics,
                         statuses: rules.opponent_statuses,
                         opponent_statuses: rules.statuses,
@@ -301,11 +313,20 @@ pub fn settle_batch_in(
     let opponent_heal = batch.total(Resource::Healing, EventSide::Opponent);
     let opponent_cap = rules
         .opponent
-        .map(|(id, awake)| health_cap(id, awake))
+        .map(|(id, awake)| {
+            health_cap_in(
+                id,
+                Rules {
+                    awake,
+                    construction: rules.opponent_construction,
+                    ..rules
+                },
+            )
+        })
         .unwrap_or(i32::MAX);
     RewardSettlement {
-        actor_hp: (hp + heal).min(health_cap(hero, rules.awake)),
-        actor_mp: (mp + mana).min(mana_cap(hero, rules.awake)),
+        actor_hp: (hp + heal).min(health_cap_in(hero, rules)),
+        actor_mp: (mp + mana).min(mana_cap_in(hero, rules)),
         opponent_hp: (opponent_hp + opponent_heal).min(opponent_cap),
         damage,
         triggers,

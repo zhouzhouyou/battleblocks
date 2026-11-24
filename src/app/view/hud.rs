@@ -91,13 +91,13 @@ impl Session {
                 (
                     tr_key(self.zh, "ui.shared.hp"),
                     health,
-                    content::health_cap(id, self.awakened[enemy_side as usize]),
+                    content::health_cap_in(id, self.rules(enemy_side)),
                     health_color,
                 ),
                 (
                     tr_key(self.zh, "ui.shared.mp"),
                     mana,
-                    content::mana_cap(id, self.awakened[enemy_side as usize]),
+                    content::mana_cap_in(id, self.rules(enemy_side)),
                     SKYBLUE,
                 ),
             ]
@@ -108,8 +108,18 @@ impl Session {
                 let (shown, shown_max, extent) = if row == 0 {
                     self.presentation.health_bar(enemy_side, value, max)
                 } else {
-                    self.presentation
-                        .mana_bar(enemy_side, value, content::mana_cap(id, false), max)
+                    self.presentation.mana_bar(
+                        enemy_side,
+                        value,
+                        content::mana_cap_in(
+                            id,
+                            content::Rules {
+                                awake: false,
+                                ..self.rules(enemy_side)
+                            },
+                        ),
+                        max,
+                    )
                 };
                 let amount = format!("{} / {}", shown.round() as i32, shown_max.round() as i32);
                 label(name, x, y, 18., color);
@@ -121,7 +131,13 @@ impl Session {
                     color,
                 );
                 let visual_max = if row == 1 {
-                    content::mana_cap(id, true) as f32
+                    content::mana_cap_in(
+                        id,
+                        content::Rules {
+                            awake: true,
+                            ..self.rules(enemy_side)
+                        },
+                    ) as f32
                 } else {
                     shown_max
                 };
@@ -134,8 +150,30 @@ impl Session {
                     Color::new(0.1, 0.12, 0.17, 1.),
                 );
                 draw_rectangle(x, y + 7., 200. * fill, 9., color);
-                if row == 1 && content::mana_cap(id, false) < content::mana_cap(id, true) {
-                    let lock_x = x + 200. * content::mana_cap(id, false) as f32 / visual_max;
+                if row == 1
+                    && content::mana_cap_in(
+                        id,
+                        content::Rules {
+                            awake: false,
+                            ..self.rules(enemy_side)
+                        },
+                    ) < content::mana_cap_in(
+                        id,
+                        content::Rules {
+                            awake: true,
+                            ..self.rules(enemy_side)
+                        },
+                    )
+                {
+                    let lock_x = x + 200.
+                        * content::mana_cap_in(
+                            id,
+                            content::Rules {
+                                awake: false,
+                                ..self.rules(enemy_side)
+                            },
+                        ) as f32
+                        / visual_max;
                     if !self.awakened[enemy_side as usize] {
                         draw_rectangle(
                             lock_x,
@@ -534,7 +572,11 @@ impl Session {
                 17.,
                 GOLD,
             );
-        } else if self.feedback_time > 0. && self.targeting.is_none() && !self.hints_shown {
+        } else if self.rogue.is_none()
+            && self.feedback_time > 0.
+            && self.targeting.is_none()
+            && !self.hints_shown
+        {
             let y = if self
                 .skill_effects
                 .as_ref()

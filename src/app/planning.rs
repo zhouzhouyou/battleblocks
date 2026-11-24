@@ -166,6 +166,10 @@ pub(super) fn plan_key(mut state: debug::Snapshot) -> String {
     state.deadline = 0.;
     state.enemy_clock = 0.;
     state.charge_remaining = 0.;
+    // Plans contain board/skill actions, never potion use. The simulation has no
+    // campaign inventory; potion effects are already represented by HP/MP and
+    // cooldowns, which remain in this key and still invalidate stale plans.
+    state.rogue_potions = None;
     format!("{}:{:?}", state.json(), state.new_role_states)
 }
 
@@ -687,6 +691,14 @@ impl Session {
     /// Both native AI and unattended player AI execute the first action of the
     /// highest ranked plan for the selected depth. Beginner has no plan at all.
     pub(super) fn best_ai_action(&mut self, side: bool) -> Option<PlanAction> {
+        if self.rogue.is_some() {
+            return self
+                .ranked_ai_plans(side)
+                .first()?
+                .steps
+                .first()
+                .map(|step| step.action);
+        }
         let policy = SearchPolicy::for_level_with(self.difficulty, self.interface.ai_experiment);
         if policy.depth == 0 {
             return None;
@@ -712,7 +724,7 @@ impl Session {
         state
     }
 
-    fn ai_snapshot(&self, side: bool) -> debug::Snapshot {
+    pub(super) fn ai_snapshot(&self, side: bool) -> debug::Snapshot {
         let mut state = self.snapshot();
         if side {
             state.perspective_reversed = !state.perspective_reversed;

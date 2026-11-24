@@ -30,6 +30,21 @@ pub fn mana_cap(hero: usize, awake: bool) -> i32 {
     );
     value
 }
+fn construction_health_cap(hero: usize, awake: bool, construction: Construction) -> i32 {
+    ((health_cap(hero, awake) + construction.health)
+        * i32::from(construction.health_percent.unwrap_or(100))
+        / 100)
+        .max(1)
+}
+pub fn health_cap_in(hero: usize, rules: Rules) -> i32 {
+    construction_health_cap(hero, rules.awake, rules.construction)
+}
+pub fn mana_cap_in(hero: usize, rules: Rules) -> i32 {
+    ((mana_cap(hero, rules.awake) + rules.construction.mana)
+        * i32::from(rules.construction.mana_percent.unwrap_or(100))
+        / 100)
+        .max(1)
+}
 pub fn skill_cost(hero: usize, awake: bool, skill: Skill) -> i32 {
     let mut value = skill.cost();
     dispatch_rules(
@@ -57,15 +72,26 @@ pub struct DamageResult {
     pub restored: i32,
 }
 /// One damage event. The triggering hit cannot spill into the second life bar.
+#[cfg(test)]
 pub fn take_damage(hero: usize, hp: &mut i32, awake: &mut bool, damage: i32) -> DamageResult {
+    take_damage_in(hero, hp, awake, damage, Construction::default())
+}
+pub fn take_damage_in(
+    hero: usize,
+    hp: &mut i32,
+    awake: &mut bool,
+    damage: i32,
+    construction: Construction,
+) -> DamageResult {
     if damage <= 0 || *hp <= 0 {
         return DamageResult::default();
     }
     let before = *hp;
     let hit = before.saturating_sub(damage).max(0);
-    let triggered = !*awake && hit <= awakening_line(hero);
+    let triggered = !*awake
+        && hit <= construction_health_cap(hero, false, construction) * AWAKENING_LINES[hero] / 100;
     *hp = if triggered {
-        health_cap(hero, true)
+        construction_health_cap(hero, true, construction)
     } else {
         hit
     };
@@ -79,7 +105,7 @@ pub fn take_damage(hero: usize, hp: &mut i32, awake: &mut bool, damage: i32) -> 
 pub(super) fn preview_hit(rules: Rules, hp: &mut i32, damage: i32) -> (i32, Rules) {
     let mut next = rules;
     if let Some((hero, mut awake)) = rules.opponent {
-        let hit = take_damage(hero, hp, &mut awake, damage);
+        let hit = take_damage_in(hero, hp, &mut awake, damage, rules.opponent_construction);
         next.opponent = Some((hero, awake));
         (hit.damage, next)
     } else {

@@ -6,6 +6,7 @@ pub enum Panel {
     Help,
 }
 /// Window sizes offered in settings; the game opens in the larger one.
+pub const BATTLE_SPEEDS: [f64; 3] = [1., 4., 12.];
 pub const WINDOW_SIZES: [(i32, i32); 2] = [(1184, 720), (1480, 900)];
 /// Keep the board and modal center stable while adding operating space beside it.
 pub const SIDE_GAP: f32 = 80.;
@@ -56,6 +57,7 @@ pub struct Ui {
     fullscreen: bool,
     // Index into WINDOW_SIZES.
     window: usize,
+    pub battle_speed: usize,
     pub volume: u32,
     channel_volume: [u32; 3],
     channel_enabled: [bool; 3],
@@ -75,6 +77,7 @@ impl Default for Ui {
             settings_tab: 0,
             fullscreen: false,
             window: 1,
+            battle_speed: 0,
             volume: 100,
             channel_volume: [100; 3],
             channel_enabled: [true; 3],
@@ -95,6 +98,10 @@ fn frame(r: Rect, hovered: bool) {
         },
     );
     outline(r.x, r.y, r.w, r.h, 1., GRAY);
+}
+fn battle_speed_rect(index: usize) -> Rect {
+    let row = settings_row(1);
+    Rect::new(438. + index as f32 * 100., row.y + 8., 94., 32.)
 }
 fn button(r: Rect, text: &str, pointer: Vec2) {
     frame(r, r.contains(pointer));
@@ -245,6 +252,14 @@ impl Ui {
             if previous && Rect::new(758., 119., 42., 38.).contains(pointer) {
                 self.panel = None;
                 return true;
+            }
+            if self.panel == Some(Panel::Settings) && self.settings_tab == 0 {
+                for i in 0..BATTLE_SPEEDS.len() {
+                    if battle_speed_rect(i).contains(pointer) {
+                        self.battle_speed = i;
+                        return true;
+                    }
+                }
             }
             if self.panel == Some(Panel::Settings) && self.settings_tab < 2 {
                 // Toggle rows: clicking a choice selects it, clicking elsewhere on the
@@ -889,6 +904,34 @@ impl Ui {
                         }
                     }
                 }
+                if self.settings_tab == 0 {
+                    let r = settings_row(1);
+                    frame(r, false);
+                    let text = tr_key(zh, "settings.battle_speed");
+                    label(text, r.x + 12., r.y + 31., fit_size(text, 21., 190.), WHITE);
+                    for (i, key) in ["build.speed1", "build.speed4", "build.speed12"]
+                        .iter()
+                        .enumerate()
+                    {
+                        let option = battle_speed_rect(i);
+                        frame(option, self.battle_speed == i);
+                        label_centered(
+                            tr_key(zh, key),
+                            option.x + option.w / 2.,
+                            option.y + 22.,
+                            16.,
+                            if self.battle_speed == i { GOLD } else { WHITE },
+                        );
+                    }
+                    let note = tr_key(zh, "settings.battle_speed_help");
+                    label(
+                        note,
+                        PANEL_LEFT,
+                        350.,
+                        fit_size(note, 17., PANEL_INNER),
+                        LIGHTGRAY,
+                    );
+                }
             }
             Panel::Help => {
                 let names = [
@@ -1121,6 +1164,21 @@ pub fn difficulty_rect(i: usize) -> Rect {
 #[cfg(test)]
 mod sound_settings_tests {
     use super::*;
+    #[test]
+    fn battle_speed_settings_fit_the_general_page_and_have_distinct_hit_boxes() {
+        let ui = Ui::default();
+        assert_eq!(ui.battle_speed, 0);
+        assert_eq!(BATTLE_SPEEDS, [1., 4., 12.]);
+        for i in 0..BATTLE_SPEEDS.len() {
+            let r = battle_speed_rect(i);
+            assert!(r.x >= PANEL_LEFT && r.right() <= PANEL_LEFT + PANEL_INNER);
+            assert!(settings_row(1).contains(r.center()));
+            assert!(r.right() <= settings_row(1).right() - 12.);
+            for j in 0..BATTLE_SPEEDS.len() {
+                assert_eq!(battle_speed_rect(j).contains(r.center()), i == j);
+            }
+        }
+    }
     #[test]
     fn settings_tabs_fill_the_panel_independently_of_help_tabs() {
         let first = panel_tab_rect(0, SETTINGS_TAB_COUNT);
