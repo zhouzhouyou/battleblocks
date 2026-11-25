@@ -2,12 +2,7 @@ use super::*;
 impl Session {
     pub(super) fn queue_hint_plan_at(&mut self, point: Vec2) -> bool {
         let ranked = self.ranked_ai_plans(false);
-        let Some(i) = hints::plan_row_at(
-            &ranked,
-            (self.hp, self.mp, self.enemy),
-            self.move_hint_page,
-            point,
-        ) else {
+        let Some(i) = hints::plan_row_at(&ranked, self.move_hint_page, point) else {
             return false;
         };
         self.hint_queue = ranked[i].steps.clone().into();

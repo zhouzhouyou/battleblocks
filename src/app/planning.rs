@@ -141,6 +141,7 @@ pub(super) struct PlanStep {
     pub hp: i32,
     pub mp: i32,
     pub enemy_hp: i32,
+    pub enemy_mp: i32,
     pub name: String,
 }
 
@@ -488,6 +489,7 @@ impl Session {
             hp: self.hp,
             mp: self.mp,
             enemy_hp: self.enemy,
+            enemy_mp: self.enemy_mp,
         })
     }
 
@@ -933,7 +935,10 @@ mod tests {
                 assert_eq!(best.steps[0].mana_cost, if awake { 15 } else { 25 });
                 for step in &best.steps {
                     assert!(s.simulate_plan_step(step.action).is_some());
-                    assert_eq!((s.hp, s.mp, s.enemy), (step.hp, step.mp, step.enemy_hp));
+                    assert_eq!(
+                        (s.hp, s.mp, s.enemy, s.enemy_mp),
+                        (step.hp, step.mp, step.enemy_hp, step.enemy_mp)
+                    );
                 }
                 assert_eq!(
                     best.score,
@@ -989,7 +994,10 @@ mod tests {
             s.restore(before.clone());
             for step in &plan.steps {
                 assert!(s.simulate_plan_step(step.action).is_some());
-                assert_eq!((s.hp, s.mp, s.enemy), (step.hp, step.mp, step.enemy_hp));
+                assert_eq!(
+                    (s.hp, s.mp, s.enemy, s.enemy_mp),
+                    (step.hp, step.mp, step.enemy_hp, step.enemy_mp)
+                );
             }
             assert!(s.action_done);
         }

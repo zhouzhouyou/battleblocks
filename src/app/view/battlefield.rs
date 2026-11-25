@@ -195,7 +195,7 @@ impl Session {
         // The continuous hover region bridges the entry button and its panel,
         // so a mouse/trackpad can reach rows and pagination without holding H.
         let hints_region = if self.advanced_hints {
-            Rect::new(sidebar_x(true, 574.), 208., 436., 500.)
+            crate::app::hints::PLAN_DOCK
         } else {
             Rect::new(sidebar_x(true, 790.), 208., 220., 484.)
         };

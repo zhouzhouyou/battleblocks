@@ -1662,7 +1662,7 @@ mod tests {
             let plan = ranked[0].clone();
             assert!(!plan.steps.is_empty());
             assert_eq!(s.snapshot().json(), saved);
-            let rows = hints::plan_pages(&ranked, (s.hp, s.mp, s.enemy));
+            let rows = hints::plan_pages(&ranked);
             let card = rows[0][0].1;
             assert!(!s.queue_hint_plan_at(vec2(card.x - 10., card.y - 10.)));
             assert!(s.queue_hint_plan_at(vec2(card.x + 20., card.y + 20.)));
