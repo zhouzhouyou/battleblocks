@@ -4,7 +4,6 @@
 # 数值提示模板：序号占位符按源代码传入顺序替换
 ui.screen.draw_pause.abandon_return_to_main_menu	Abandon & return to main menu	放弃并回到主菜单
 ui.hud.draw_turns.action_resolved	Action resolved	行动结算完成
-ui.hud.draw_actors.active	ACTIVE	行动中
 ui.shared.advanced	Advanced	进阶
 ui.menu.draw.after_casting	After casting	释放后
 ui.skills.draw_skill_details.after_hp	After: HP	结算后生命
@@ -290,12 +289,15 @@ ui.selection.random_in_group	This group, excluding your hero	本组随机，排�
 note.invalid_target	Invalid target: choose another position	目标无效，请选择其他位置
 ui.hints.plans.title	AI plans · Shift+H / Esc to close	AI 组合提示 · Shift+H / Esc 关闭
 ui.hints.plans.description	AI reward order · simulated cascades · click to execute	按 AI 收益排序 · 含补充连锁推演 · 点击方案全部执行
-ui.hints.plans.summary	#{0} Score {1} · DMG {2} · Cost MP {3} / HP {4}	#{0} 评分 {1} · 伤害 {2} · 消耗 魔力 {3} / 血量 {4}
 ui.hints.plans.paired_target	{0} ({1},{2}) → ({3},{4})	{0} ({1},{2}) → ({3},{4})
 ui.hints.plans.target	{0} ({1},{2})	{0} ({1},{2})
 ui.hints.plans.step	{0}. {1}	{0}. {1}
-ui.hints.plans.step_resources	Cost MP {0} / HP {1} · HP {2} / MP {3} · Enemy HP {4}	消耗 MP {0} / HP {1} · 剩余 HP {2} / MP {3} · 敌 HP {4}
-ui.hints.plans.resources	HP {0} → {1}   MP {2} → {3}   Enemy HP {4}	HP {0} → {1}   MP {2} → {3}   敌方 HP {4}
+ui.hints.plans.hp_cost	Costs {0} HP	消耗 {0} 生命
+ui.hints.plans.mp_cost	Costs {0} MP	消耗 {0} 魔力
+ui.hints.plans.after_hp	HP after {0}	结算后生命 {0}
+ui.hints.plans.after_mp	MP after {0}	结算后魔力 {0}
+ui.hints.plans.after_enemy_hp	Enemy HP after {0}	结算后敌方生命 {0}
+ui.hints.plans.join_details	{0} · {1}	{0} · {1}
 ui.hints.plans.none	No executable plans	当前没有可执行方案
 ui.hints.plans.pages	{0} / {1} · {2} plans · ← / →	{0} / {1} · {2} 方案 · ← / →
 ui.hints.plans.position_changed	Position changed; hint plan stopped	局面已变化，已停止提示方案
@@ -386,20 +388,19 @@ build.speed4	Speed ×4	速度 ×4
 build.speed12	Speed ×12	速度 ×12
 settings.battle_speed	Battle speed	战斗速度
 settings.battle_speed_help	Applies immediately to combat, animations and AI pacing.	立即调整战斗、动画与 AI 行动等待速度。
-rogue.start	Construction Demo [B]	构筑 Demo [B]
-rogue.new	New [B]	新局 [B]
+rogue.new	Bounty Trail [B]	构筑新局 [B]
 rogue.continue	Continue [C]	继续 [C]
 rogue.daily	Daily seed	每日种子
+rogue.daily.active	Daily seed selected	已选每日种子
 rogue.title	BOUNTY TRAIL · Slingshot skill disc	悬赏之路 · 弹弓手构筑
-rogue.stats	HP {0}/{1} · Gold {2} · Pending {3} · Heat {4}	生命 {0}/{1} · 金币 {2} · 待放置 {3} · 升阶 {4}
 rogue.boss	Final boss	最终首领
 rogue.elite	Elite encounter	精英悬赏
 rogue.encounter	Bounty {0}	悬赏 {0}
 rogue.perk	{0} · T{1}	{0} · T{1}
 rogue.tier	T{0}	T{0}
-rogue.seed.solid	SOLID SHOT|Trace the valuable tiles.|Build piercing rewards|and control your trajectory.|Click to begin.	实弹路线|沿轨迹寻找高价值方块。|提高穿透收益，|调整弹道与发射角度。|点击选择
-rogue.seed.blast	BLAST SHOT|Choose where to detonate.|Unlock heavy explosive ammo|before awakening.|Click to begin.	爆破路线|选择爆心，经营覆盖范围。|提前解锁重型爆弹，|强化范围与爆炸收益。|点击选择
-rogue.seed.help	Three chapters, 18 bounties.|Three matching tree + tier|in a row or column: upgrade.|Skills on the disc are active.|HP persists between fights.|Mana resets to 40 (80 with Mana keystone).|Manual combat; auto optional.	三章共十八场，章末迎战首领。|同树同阶横纵三连可升级。|技能盘内的技能全部生效。|战间生命保留，魔力重置40（魔力质变时80）。|默认手动，可切自动战斗。
+rogue.seed.solid	Solid shot|Trace valuable tiles.|Improve piercing rewards and aim.	实弹路线|沿轨迹寻找高价值方块。|提高穿透收益，拓宽瞄准角度。
+rogue.seed.blast	Explosive shot|Choose where to detonate.|Unlock heavy explosive ammo early.	爆破路线|选择爆心，经营覆盖范围。|提前解锁重型爆弹。
+rogue.seed.help	Three chapters, 18 bounties.|Placed skills are active. Match three of the same group and tier in a row or column to upgrade.|Health carries between fights. Starting mana resets to 40, or 80 with the mana keystone.	三章共十八场，章末迎战首领。|技能放入盘中即生效，同组同阶横纵三连可升级。|战间生命保留，下一战初始魔力为 40，魔力质变后为 80。
 rogue.threat.zombie	Threat: healing and endurance	威胁：恢复与持久战
 rogue.threat.imp	Threat: healing converted to attacks	威胁：治疗转攻击
 rogue.threat.demon	Threat: concentrated burst damage	威胁：集中爆发伤害
@@ -413,8 +414,9 @@ rogue.tree.solid	Reward focus: solid shot	奖励倾向：实弹
 rogue.tree.blast	Reward focus: blast shot	奖励倾向：爆破
 rogue.tree.healing	Reward focus: healing	奖励倾向：恢复
 rogue.tree.mana	Reward focus: mana	奖励倾向：魔力
-rogue.route.help	Click a bounty to fight. Visit ONE shop, forge or event before this encounter.	点击悬赏开战。每场前可选商店、铸造或事件一次，也可直接战斗。
+rogue.route.help	Fight now or visit one room first: shop, forge or event.	可以直接开战，也可以先访问商店、铸造或事件一次。
 rogue.shop	Visit shop	前往商店
+rogue.shop.boss	Pre-boss shop	首领战前商店
 rogue.forge	Visit forge	前往铸造
 rogue.disc	Inspect skill disc	查看技能盘
 rogue.fusion	Fusion · choose your upgrade	技能合成 · 选择升级方向
@@ -422,19 +424,14 @@ rogue.fusion.help	Consume {0} skills, gain 1; free {1} cells.	消耗 {0} 个技�
 rogue.fusion.place	Place upgraded skill	放置升级技能
 rogue.fusion.place.help	Click any empty cell to place the upgraded block.	点击任意空格放置升级后的技能方块。
 rogue.reroll	Reroll one alternative · once	重选一个转型候选 · 一次
-rogue.place	Place your next skill	放置待选技能
-rogue.rotate	Next pending skill	切换待放技能
+rogue.rotate	More pending skills	更多待放技能
 rogue.skip	Discard this reward	放弃此技能
 rogue.replace	Replace selected skill	替换选中技能
-rogue.place.help	Click an empty cell to place.|Click an occupied cell, then Replace.|Matching group and tier merge in lines.|Neutral skills substitute for any group.|Pending rewards do not grant effects.	点击空格放置技能。|点已有技能，再点替换可覆盖。|同组同阶横纵三连触发合成。|中立技能可替代任意组。|待放技能不生效，离开前需处理。
 rogue.price	{0} · 25 gold	{0} · 25 金币
 rogue.sold	Sold out	已售出
 rogue.buy.hp	Heal potion · 20	治疗药水 · 20
 rogue.buy.mp	Mana potion · 20	魔力药水 · 20
 rogue.buy.cooldown	Cooldown potion · 20	冷却药水 · 20
-rogue.forge.help	One free move, swap or dismantle.|Same group + tier: 3 in a line; neutral wildcard.|Select a skill, then its destination.|Five-tile fusion grants a free action.	免费移动、交换或拆解一次。|同组同阶三连升级；中立可当万能件。|先选技能，再点目标位置。|五消及以上额外赠送整理机会。
-rogue.disc.help	All placed skills grant their effects.|Same group + tier: 3 in a line; neutral wildcard.|Moving requires a forge or free action.|Choose a bounty when ready.	已放置技能全部生效。|同组同阶三连升级；中立可当万能件。|整理需铸造房或免费整理机会。|准备好后选择下一张悬赏。
-rogue.moves	Free actions {0} · Next paid action {1} gold	免费整理 {0} 次 · 额外整理 {1} 金币
 rogue.dismantle	Dismantle selected skill	拆解选中技能
 rogue.route	Choose next bounty	选择下一份悬赏
 rogue.disc.footer	Same group + tier · neutral wildcard · 3 in a line · T3 cap	同组同阶三连升级 · 中立万能件 · 不下落 · 最高 T3
@@ -478,6 +475,7 @@ rogue.keystone.solid	Solid: every shot detonates	实弹：每发弹丸都会爆�
 rogue.keystone.blast	Blast: wider, stronger explosions	爆破：爆炸范围与收益提高
 rogue.keystone.healing	Healing: +10 HP each turn end	恢复：回合结束恢复10
 rogue.keystone.mana	Mana: start with 80 mana	魔力：开局80魔力
+rogue.keystones.title	Keystones	质变
 rogue.keystones	Keystones: {0}	质变：{0}
 rogue.desc.fortune	After a victory: +{1} gold.	战斗胜利后获得 {1} 金币。
 rogue.desc.resolve	Max HP +{9}.	生命上限增加 {9}。
@@ -512,7 +510,7 @@ rogue.rating.b	B	B
 rogue.final_stats	Seed {0} · Heat {1}	种子 {0} · 升阶 {1}
 rogue.shop.reroll	Reroll shop · 10 gold	刷新商店 · 10 金币
 rogue.event	Visit event	前往事件
-rogue.event.help	One encounter room: choose a risk or a rest. Shop and forge are closed for this encounter.	每次战间只能选一个房间：事件、商店或铸造。选择事件后本场不再开放商店和铸造。
+rogue.event.help	Choose one outcome before returning to the bounty.	选择一项，再返回悬赏。
 rogue.event.rest	Wayside rest	路旁休整
 rogue.event.rest.heal	Recover 30% HP	恢复30%生命
 rogue.event.rest.cap	Max HP +10	生命上限+10
@@ -524,7 +522,6 @@ rogue.event.gamble.pay	Pay 30 gold: 50% chance of a T2 skill	支付30金币：50
 rogue.event.gamble.leave	Leave	离开
 rogue.chapter_boss	Chapter boss	章节首领
 rogue.auto.hints	Auto: hints paused	自动：提示暂停
-rogue.kind.normal	Bounty	悬赏
 rogue.mirror	Mirror Slingshot	镜影弹弓手
 rogue.threat.mirror	Threat: your own build	威胁：你自己的构筑
 rogue.enemy.build	Enemy build: {0}	敌方构筑：{0}
@@ -539,4 +536,34 @@ rogue.contract.swift	Contract: win within 8 rounds · +30 gold	合同：8 回合
 rogue.contract.unscathed	Contract: finish above 50% HP · +30 gold	合同：结束时生命高于 50% · +30 金币
 rogue.contract.done	Contract complete · +{0} gold	合同完成 · +{0} 金币
 rogue.contract.failed	Contract not met	合同未完成
-rogue.route.boss_help	A forced contract: no other bounty this stage.|One shop, forge or event is still available.	首领悬赏：本场无法回避，也没有其他候选。|仍可先访问一次商店、铸造或事件。
+rogue.hp	HP {0}/{1}	生命 {0}/{1}
+rogue.gold	Gold {0}	金币 {0}
+rogue.run_detail	Heat {0} · Seed {1}	升阶 {0} · 种子 {1}
+rogue.seed.choose	Choose your opening build	选择起始路线
+rogue.seed.select	Choose this route	选择此路线
+rogue.reward.take	Take reward	领取奖励
+rogue.fight	Accept bounty	接下悬赏
+rogue.room.used	Room visit used. Choose a bounty to continue.	本场的房间访问机会已用，选择悬赏继续。
+rogue.group.solid	Solid shot	实弹
+rogue.group.blast	Explosive shot	爆破
+rogue.group.healing	Healing	恢复
+rogue.group.mana	Mana	魔力
+rogue.disc.title	Skill disc	技能盘
+rogue.disc.capacity	{0}/{1} occupied	已放置 {0}/{1}
+rogue.disc.inspect	Inspect skills	查看技能
+rogue.forge.title	Forge	铸造
+rogue.fusion.preview	This action triggers a fusion.	此操作将触发合成。
+rogue.pending.title	Skills to place · {0}	待放技能 · {0}
+rogue.pending.help	Select a skill above, then choose an empty cell. To overwrite a skill, select its cell and press Replace.	先选待放技能，再点空格。要覆盖已有技能，先选中该格，再点「替换」。
+rogue.replace.target	Skill to replace	即将被替换的技能
+rogue.inspect.help	Hover over a placed skill or select it to read its effect.	将鼠标移到技能上，或选中技能即可查看效果。
+rogue.moves.free	Free rearrangements remaining: {0}	剩余免费整理 {0} 次
+rogue.moves.paid	Next rearrangement costs {0} gold.	下次整理花费 {0} 金币。
+rogue.moves.locked	Rearrange at the forge or with a free action.	前往铸造，或使用免费整理机会来调整技能。
+rogue.moves.help	Select a skill, then choose where to move or swap it.	选中技能后，点另一格移动或交换。
+rogue.shop.title	Shop	商店
+rogue.shop.potions	Battle potions	战斗药水
+rogue.shop.stock	Owned: {0}	已持有 {0}
+rogue.route.boss_help	Visit the shop once before the boss. You can also visit the forge or event.	首领战前可进一次商店买药，另外还可选择铸造或事件。
+rogue.route.boss_shop_available	The pre-boss shop is still open for supplies.	开战前仍可进入商店补充药水。
+rogue.route.boss_shop_visited	Shop visit used. You can still visit the forge or event.	已访问战前商店，仍可选择铸造或事件。

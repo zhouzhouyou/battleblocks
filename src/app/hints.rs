@@ -130,27 +130,83 @@ impl Session {
     }
 }
 
-pub(super) fn plan_pages(plans: &[AiPlan]) -> Vec<Vec<(usize, Rect)>> {
+pub(super) const PLAN_START_Y: f32 = 266.;
+pub(super) const PLAN_STEP_Y: f32 = 22.;
+pub(super) const PLAN_STEP_GAP: f32 = 18.;
+
+fn plan_cost(plan: &AiPlan) -> (i32, i32) {
+    plan.steps.iter().fold((0, 0), |(mana, hp), step| {
+        (mana + step.mana_cost, hp + step.blood_cost)
+    })
+}
+
+pub(super) fn plan_resource_details(
+    plan: &AiPlan,
+    (current_hp, current_mp, current_enemy_hp): (i32, i32, i32),
+) -> [Option<i32>; 5] {
+    let last = plan.steps.last().unwrap();
+    let (mana, blood) = plan_cost(plan);
+    [
+        (mana != 0).then_some(mana),
+        (blood != 0).then_some(blood),
+        (last.hp != current_hp || blood != 0).then_some(last.hp),
+        (last.mp != current_mp || mana != 0).then_some(last.mp),
+        (last.enemy_hp != current_enemy_hp).then_some(last.enemy_hp),
+    ]
+}
+
+pub(super) fn plan_pages(plans: &[AiPlan], current: (i32, i32, i32)) -> Vec<Vec<(usize, Rect)>> {
     let mut pages = vec![Vec::new()];
-    let mut y = 266.;
+    let mut y = PLAN_START_Y;
+    let mut shown = 0;
+    let mut winning_results = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
-        let height = 66. + plan.steps.len() as f32 * 42.;
+        let Some(last) = plan.steps.last() else {
+            continue;
+        };
+        // A won battle has no continuing board or cooldowns. Keep other plans
+        // distinct because the same HP and mana may lead to different turns.
+        if last.enemy_hp == 0 {
+            let result = (last.hp, last.mp, plan_cost(plan));
+            if winning_results.contains(&result) {
+                continue;
+            }
+            winning_results.push(result);
+        }
+        let summary_height = if plan_resource_details(plan, current)
+            .iter()
+            .any(Option::is_some)
+        {
+            18.
+        } else {
+            0.
+        };
+        let height = 24. + plan.steps.len() as f32 * PLAN_STEP_GAP + summary_height;
         if y + height > 660. && !pages.last().unwrap().is_empty() {
             pages.push(Vec::new());
-            y = 266.;
+            y = PLAN_START_Y;
         }
         pages
             .last_mut()
             .unwrap()
             .push((i, Rect::new(sidebar_x(true, 584.), y, 416., height)));
-        y += height + 8.;
+        y += height + 6.;
+        shown += 1;
+        if shown == 6 {
+            break;
+        }
     }
     pages
 }
 
-pub(super) fn plan_row_at(plans: &[AiPlan], page: usize, point: Vec2) -> Option<usize> {
-    plan_pages(plans)
-        .get(page)?
+pub(super) fn plan_row_at(
+    plans: &[AiPlan],
+    current: (i32, i32, i32),
+    page: usize,
+    point: Vec2,
+) -> Option<usize> {
+    let pages = plan_pages(plans, current);
+    pages[page.min(pages.len() - 1)]
         .iter()
         .find(|(_, r)| r.contains(point))
         .map(|(i, _)| *i)
@@ -257,6 +313,45 @@ mod plan_tests {
     }
 
     #[test]
+    fn identical_wins_share_a_card_but_other_positions_and_costs_remain_selectable() {
+        let plan = |enemy_hp, mana_cost| AiPlan {
+            steps: vec![PlanStep {
+                action: PlanAction::Swap(((0, 0), (1, 0))),
+                before: String::new().into(),
+                name: String::new(),
+                mana_cost,
+                blood_cost: 0,
+                hp: 100,
+                mp: 50,
+                enemy_hp,
+            }],
+            score: 0.,
+            damage: 0,
+            end_state: None,
+        };
+        let mut plans = vec![plan(0, 10); 7];
+        plans.extend([plan(0, 20), plan(20, 10), plan(20, 10)]);
+        let current = (100, 50, 20);
+        let pages = plan_pages(&plans, current);
+        let rows = &pages[0];
+        assert_eq!(
+            plan_resource_details(&plans[0], current),
+            [Some(10), None, None, Some(50), Some(0)]
+        );
+        assert_eq!(
+            plan_resource_details(&plans[8], current),
+            [Some(10), None, None, Some(50), None]
+        );
+        assert_eq!(
+            rows.iter().map(|(i, _)| *i).collect::<Vec<_>>(),
+            [0, 7, 8, 9]
+        );
+        for &(index, rect) in rows {
+            assert_eq!(plan_row_at(&plans, current, 0, rect.center()), Some(index));
+        }
+    }
+
+    #[test]
     fn every_plan_card_and_step_fits_inside_its_page_and_hits_the_drawn_card() {
         let plans: Vec<_> = (1..=SearchPolicy::hints().depth)
             .map(|n| AiPlan {
@@ -277,13 +372,18 @@ mod plan_tests {
                 end_state: None,
             })
             .collect();
-        for (page, rows) in plan_pages(&plans).iter().enumerate() {
+        let current = (1, 0, 1);
+        for (page, rows) in plan_pages(&plans, current).iter().enumerate() {
             for &(i, r) in rows {
                 assert!(r.y >= 266. && r.y + r.h <= 660.);
                 assert!(r.x >= sidebar_x(true, 574.) && r.x + r.w <= sidebar_x(true, 1010.));
-                assert_eq!(plan_row_at(&plans, page, vec2(r.x + 1., r.y + 1.)), Some(i));
-                let final_detail_y = r.y + 40. + (plans[i].steps.len() - 1) as f32 * 42. + 17.;
-                assert!(final_detail_y < r.y + r.h - 20.);
+                assert_eq!(
+                    plan_row_at(&plans, current, page, vec2(r.x + 1., r.y + 1.)),
+                    Some(i)
+                );
+                let final_detail_y =
+                    r.y + PLAN_STEP_Y + (plans[i].steps.len() - 1) as f32 * PLAN_STEP_GAP;
+                assert!(final_detail_y <= r.y + r.h - 10.);
             }
         }
     }

@@ -25,6 +25,3 @@ panic = "abort"
 # Keep game code unoptimized for debugging; optimize only the existing decoder.
 [profile.dev.package.image]
 opt-level = 2
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys = { version = "=0.3.106", features = ["Window", "Storage"] }

@@ -4,14 +4,31 @@ use content::roguelike::{
     ENCOUNTERS, KEY_BLAST, KEY_HEALING, KEY_MANA, KEY_SOLID,
 };
 fn daily_seed() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| (elapsed.as_secs() / 86_400).max(1))
-        .unwrap_or(1)
+    (macroquad::miniquad::date::now() as u64 / 86_400).max(1)
 }
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::new(x, y, w, h)
 }
+const INK: Color = Color::from_rgba(15, 21, 31, 255);
+const PANEL: Color = Color::from_rgba(23, 32, 45, 255);
+const EDGE: Color = Color::from_rgba(55, 72, 92, 255);
+const MUTED: Color = Color::from_rgba(170, 188, 207, 255);
+const BRASS: Color = Color::from_rgba(247, 208, 124, 255);
+const TRAY_SLOTS: usize = 4;
+
+fn fill(r: Rect, color: Color) {
+    draw_rectangle(r.x, r.y, r.w, r.h, color);
+}
+
+fn blend(base: Color, accent: Color, amount: f32) -> Color {
+    Color::new(
+        base.r + (accent.r - base.r) * amount,
+        base.g + (accent.g - base.g) * amount,
+        base.b + (accent.b - base.b) * amount,
+        base.a,
+    )
+}
+
 fn cell(i: usize) -> Rect {
     rect(
         64. + (i % 4) as f32 * 101.,
@@ -21,51 +38,107 @@ fn cell(i: usize) -> Rect {
     )
 }
 fn action(i: usize) -> Rect {
-    rect(64. + i as f32 * 238., 654., 224., 40.)
+    rect(64. + i as f32 * 232., 654., 214., 44.)
 }
 fn card(i: usize) -> Rect {
     rect(64. + i as f32 * 310., 205., 290., 330.)
 }
 fn bounty_card(i: usize, count: usize) -> Rect {
     if count == 1 {
-        rect(447., 205., 290., 330.)
+        rect(297., 205., 446., 330.)
     } else {
         card(i)
     }
 }
 fn event_option(i: usize) -> Rect {
-    rect(64. + i as f32 * 556., 280., 500., 180.)
+    rect(64. + i as f32 * 464., 288., 446., 140.)
 }
 fn disc_button() -> Rect {
-    rect(64., 616., 180., 24.)
+    rect(64., 603., 214., 38.)
 }
+const ROGUE_NEW: Rect = Rect::new(20., 580., 125., 34.);
+const ROGUE_CONTINUE: Rect = Rect::new(151., 580., 95., 34.);
+
 fn potion_rect(i: usize) -> Rect {
     rect(265. + i as f32 * 165., 648., 155., 28.)
 }
 fn combat(i: usize) -> Rect {
     rect(265. + i as f32 * 145., 683., 138., 30.)
 }
-fn button(r: Rect, text: &str, p: Vec2, enabled: bool) {
-    let color = if enabled { SKYBLUE } else { GRAY };
-    draw_rectangle(
+fn tray_slot(i: usize) -> Rect {
+    rect(512. + i as f32 * 113., 247., 106., 67.)
+}
+fn fusion_offer(i: usize) -> Rect {
+    rect(512., 247. + i as f32 * 108., 444., 100.)
+}
+fn shop_offer(i: usize) -> Rect {
+    rect(512., 247. + i as f32 * 80., 444., 74.)
+}
+fn shop_reroll() -> Rect {
+    rect(744., 493., 212., 38.)
+}
+fn shop_potion(i: usize) -> Rect {
+    rect(512. + i as f32 * 150., 551., 144., 48.)
+}
+
+fn surface(r: Rect, accent: Color, hovered: bool, selected: bool) {
+    fill(
+        r,
+        blend(
+            PANEL,
+            accent,
+            if hovered || selected { 0.14 } else { 0.035 },
+        ),
+    );
+    outline(
         r.x,
         r.y,
         r.w,
         r.h,
-        if enabled && r.contains(p) {
-            Color::from_rgba(45, 65, 85, 255)
-        } else {
-            Color::from_rgba(27, 36, 50, 255)
-        },
+        if selected { 2. } else { 1. },
+        if hovered || selected { accent } else { EDGE },
     );
-    outline(r.x, r.y, r.w, r.h, 1., color);
+}
+
+fn control(r: Rect, text: &str, p: Vec2, enabled: bool, accent: Color, primary: bool) {
+    let hovered = enabled && r.contains(p);
+    let c = if enabled { accent } else { MUTED };
+    if primary && enabled {
+        fill(
+            r,
+            if hovered {
+                blend(accent, WHITE, 0.21)
+            } else {
+                accent
+            },
+        );
+    } else if enabled {
+        surface(r, c, hovered, false);
+    } else {
+        fill(r, blend(INK, PANEL, 0.55));
+        outline(r.x, r.y, r.w, r.h, 1., blend(INK, EDGE, 0.65));
+    }
     label_centered(
         text,
         r.x + r.w / 2.,
         r.y + r.h / 2. + 6.,
         fit_size(text, 18., r.w - 16.),
-        color,
+        if primary && enabled {
+            INK
+        } else if enabled {
+            c
+        } else {
+            blend(INK, MUTED, 0.66)
+        },
     );
+}
+
+fn button(r: Rect, text: &str, p: Vec2, enabled: bool) {
+    control(r, text, p, enabled, WHITE, false);
+}
+
+fn primary(r: Rect, text: &str, p: Vec2) {
+    control(r, text, p, true, BRASS, true);
 }
 fn color(tree: Tree) -> Color {
     match tree {
@@ -97,6 +170,65 @@ fn paragraph(text: &str, x: f32, y: f32, w: f32, size: f32, c: Color) {
         label(line, x, y + i as f32 * 27., fit_size(line, size, w), c);
     }
 }
+fn flow_text(text: &str, x: f32, mut y: f32, width: f32, size: f32, color: Color) -> f32 {
+    for part in text.split('|') {
+        for line in wrap_label_text(part, size, width) {
+            label(&line, x, y, size, color);
+            y += size + 4.;
+        }
+    }
+    y
+}
+
+fn board_hit(p: Vec2) -> Option<usize> {
+    (0..CELLS).find(|&i| cell(i).contains(p))
+}
+
+fn selected_perk(run: &Run) -> Option<usize> {
+    run.selected
+        .filter(|&i| run.board.get(i).is_some_and(Option::is_some))
+}
+
+fn can_rearrange(run: &Run) -> bool {
+    run.free_moves > 0 || run.phase == Phase::Forge && run.gold >= run.move_cost()
+}
+
+fn fusion_preview(run: &Run, target: usize) -> Option<Vec<usize>> {
+    if run.fusion.is_some() {
+        return None;
+    }
+    let occupied = run.board.get(target)?.is_some();
+    if (run.pending_fusion.is_some() || !run.tray.is_empty()) && occupied {
+        return None;
+    }
+    if run.pending_fusion.is_none()
+        && run.tray.is_empty()
+        && (selected_perk(run).is_none_or(|source| source == target) || !can_rearrange(run))
+    {
+        return None;
+    }
+    let mut preview = run.clone();
+    if preview.pending_fusion.is_some() {
+        preview.place_fusion(target);
+    } else if !preview.tray.is_empty() {
+        preview.place(target);
+    } else if let Some(source) = selected_perk(run) {
+        preview.swap(source, target);
+    }
+    preview.fusion.map(|fusion| fusion.cells)
+}
+
+fn group_key(group: Group) -> &'static str {
+    match group {
+        Group::Solid => "rogue.group.solid",
+        Group::Blast => "rogue.group.blast",
+        Group::Healing => "rogue.group.healing",
+        Group::Mana => "rogue.group.mana",
+        Group::Neutral => "rogue.group.neutral",
+        Group::Cross(_) => "rogue.group.cross",
+    }
+}
+
 fn description(p: Perk, zh: bool) -> String {
     let n = p.power();
     crate::format_text(
@@ -128,19 +260,19 @@ fn bounty_label(b: &content::roguelike::Bounty) -> Option<&'static str> {
         None
     }
 }
-fn keystone_summary(bits: u8, zh: bool) -> String {
-    let mut names = vec![];
-    for (bit, key) in [
+fn keystone_labels(bits: u8, zh: bool) -> impl Iterator<Item = &'static str> {
+    [
         (KEY_SOLID, "rogue.keystone.solid"),
         (KEY_BLAST, "rogue.keystone.blast"),
         (KEY_HEALING, "rogue.keystone.healing"),
         (KEY_MANA, "rogue.keystone.mana"),
-    ] {
-        if bits & bit != 0 {
-            names.push(tr_key(zh, key));
-        }
-    }
-    names.join(" · ")
+    ]
+    .into_iter()
+    .filter_map(move |(bit, key)| (bits & bit != 0).then(|| tr_key(zh, key)))
+}
+
+fn keystone_summary(bits: u8, zh: bool) -> String {
+    keystone_labels(bits, zh).collect::<Vec<_>>().join(" · ")
 }
 fn enemy_build_text(perks: [Option<Perk>; 3], zh: bool) -> String {
     perks
@@ -277,7 +409,7 @@ impl Session {
             && !self.hints_shown
             && (self.targeting.is_some() || !board::hero_options(&self.b, self.hero_id).is_empty())
     }
-    fn rogue_potion(&mut self, i: usize) -> bool {
+    fn rogue_potion_available(&self, i: usize) -> bool {
         let run = self.rogue.as_ref().unwrap();
         if i >= 3
             || run.potions[i] == 0
@@ -293,14 +425,16 @@ impl Session {
         {
             return false;
         }
-        let useful = match i {
+        match i {
             0 => self.hp < content::health_cap_in(self.hero_id, self.rules(false)),
             1 => self.mp < content::mana_cap_in(self.hero_id, self.rules(false)),
             _ => content::skills(self.hero_id, self.awakened[0])
                 .iter()
                 .any(|s| self.cooldowns.remaining(0, *s) > 0),
-        };
-        if !useful {
+        }
+    }
+    fn rogue_potion(&mut self, i: usize) -> bool {
+        if !self.rogue_potion_available(i) {
             return false;
         }
         let before = self.snapshot();
@@ -355,8 +489,12 @@ impl Session {
                     }
                 }
                 self.console.reset_history();
+                frame.block_input = true;
             } else {
-                if frame.clicked(MouseButton::Left) {
+                if !self.paused
+                    && self.interface.panel.is_none()
+                    && frame.clicked(MouseButton::Left)
+                {
                     if combat(0).contains(frame.pointer) {
                         self.rogue.as_mut().unwrap().auto ^= true;
                         frame.block_input = true;
@@ -375,12 +513,19 @@ impl Session {
                 return false;
             }
         }
-        if frame.key(KeyCode::Escape) {
-            self.enter_selection();
-            return true;
-        }
-        if frame.clicked(MouseButton::Left) {
-            self.rogue_click(frame.pointer);
+        if !frame.block_input && !self.console.open && self.interface.panel.is_none() {
+            if frame.key(KeyCode::Escape) {
+                if self.rogue.as_mut().unwrap().selected.take().is_none() {
+                    self.enter_selection();
+                    return true;
+                }
+            } else if frame.clicked(MouseButton::Right) {
+                self.rogue.as_mut().unwrap().selected = None;
+            } else if frame.clicked(MouseButton::Left) {
+                self.rogue_click(frame.pointer);
+                // A contract click belongs to the interlude, even when it starts combat.
+                frame.block_input = true;
+            }
         }
         if self
             .rogue
@@ -450,6 +595,7 @@ impl Session {
                 } else if action(2).contains(p) {
                     run.open_event();
                 } else if disc_button().contains(p) {
+                    run.selected = None;
                     run.phase = Phase::Arrange;
                 }
             }
@@ -464,57 +610,52 @@ impl Session {
             Phase::Arrange | Phase::Forge | Phase::Shop => {
                 let run = self.rogue.as_mut().unwrap();
                 if run.pending_fusion.is_some() {
-                    for i in 0..CELLS {
-                        if cell(i).contains(p) {
-                            run.place_fusion(i);
-                            return;
-                        }
+                    if let Some(i) = board_hit(p) {
+                        run.place_fusion(i);
                     }
                     return;
                 }
-                if run.fusion.is_some() {
-                    for i in 0..3 {
-                        if rect(500., 250. + i as f32 * 80., 458., 64.).contains(p) {
-                            run.fuse(i);
-                            if let Some(audio) = &self.audio {
-                                audio.crush();
-                            }
-                            return;
+                if let Some(fusion) = &run.fusion {
+                    if let Some(i) = (0..fusion.offers.len()).find(|&i| fusion_offer(i).contains(p))
+                    {
+                        run.fuse(i);
+                        if let Some(audio) = &self.audio {
+                            audio.crush();
                         }
-                    }
-                    if action(0).contains(p) {
+                    } else if action(0).contains(p) {
                         run.reroll();
                     }
                     return;
                 }
-                for i in 0..CELLS {
-                    if cell(i).contains(p) {
-                        if !run.tray.is_empty() {
-                            if run.board[i].is_none() {
-                                run.place(i);
-                            } else {
-                                run.selected = Some(i);
-                            }
-                        } else if let Some(a) = run.selected {
-                            if a == i {
-                                run.selected = None;
-                            } else if !run.swap(a, i) {
-                                run.selected = Some(i);
-                            }
-                        } else {
-                            run.selected = Some(i);
+                if let Some(i) = board_hit(p) {
+                    let selected = selected_perk(run);
+                    if !run.tray.is_empty() && run.board[i].is_none() {
+                        if run.place(i) {
+                            run.selected = None;
                         }
-                        return;
+                    } else if selected == Some(i) {
+                        run.selected = None;
+                    } else if let Some(source) =
+                        selected.filter(|_| run.tray.is_empty() && can_rearrange(run))
+                    {
+                        run.swap(source, i);
+                    } else {
+                        run.selected = run.board[i].map(|_| i);
                     }
+                    return;
                 }
                 if !run.tray.is_empty() {
-                    if rect(500., 455., 220., 38.).contains(p) {
-                        let first = run.tray.remove(0);
-                        run.tray.push(first);
-                    } else if rect(736., 455., 220., 38.).contains(p) {
-                        run.tray.remove(0);
+                    if let Some(i) =
+                        (0..run.tray.len().min(TRAY_SLOTS)).find(|&i| tray_slot(i).contains(p))
+                    {
+                        run.tray.rotate_left(i);
+                    } else if run.tray.len() > TRAY_SLOTS && action(1).contains(p) {
+                        run.tray.rotate_left(TRAY_SLOTS);
                     } else if action(0).contains(p) {
-                        if let Some(i) = run.selected {
+                        run.tray.remove(0);
+                        run.selected = None;
+                    } else if action(2).contains(p) {
+                        if let Some(i) = selected_perk(run) {
                             run.replace(i);
                             run.selected = None;
                         }
@@ -522,28 +663,26 @@ impl Session {
                     return;
                 }
                 if phase == Phase::Shop {
-                    for i in 0..3 {
-                        if rect(500., 210. + i as f32 * 64., 458., 52.).contains(p) {
-                            run.buy(i);
-                            return;
+                    if let Some(i) = (0..3).find(|&i| shop_offer(i).contains(p)) {
+                        if run.buy(i) {
+                            run.selected = None;
                         }
+                        return;
                     }
-                    if rect(500., 492., 458., 30.).contains(p) {
+                    if shop_reroll().contains(p) {
                         run.reroll_shop();
                         return;
                     }
-                    for i in 0..3 {
-                        if rect(500. + i as f32 * 155., 540., 145., 40.).contains(p)
-                            && run.buy_potion(i)
-                        {
-                            return;
-                        }
+                    if let Some(i) = (0..3).find(|&i| shop_potion(i).contains(p)) {
+                        run.buy_potion(i);
+                        return;
                     }
                 }
-                if action(0).contains(p) {
+                if action(0).contains(p) && can_rearrange(run) && selected_perk(run).is_some() {
                     run.discard();
                 }
                 if action(2).contains(p) {
+                    run.selected = None;
                     run.next_route();
                 }
             }
@@ -554,75 +693,10 @@ impl Session {
         let Some(run) = &self.rogue else {
             return;
         };
-        clear_background(Color::from_rgba(15, 21, 31, 255));
+        clear_background(INK);
         set_camera(&frame.cam);
-        label(tr_key(self.zh, "rogue.title"), 64., 62., 32., WHITE);
-        let stats = crate::format_text(
-            self.zh,
-            "rogue.stats",
-            &[
-                &run.hp.to_string(),
-                &run.hp_cap.to_string(),
-                &run.gold.to_string(),
-                &run.tray.len().to_string(),
-                &run.heat.to_string(),
-            ],
-        );
-        label(&stats, 64., 105., fit_size(&stats, 19., 925.), GOLD);
-        label(
-            &crate::format_text(self.zh, "rogue.seed", &[&run.seed.to_string()]),
-            810.,
-            82.,
-            13.,
-            LIGHTGRAY,
-        );
-        let chapter = (run.wins / CHAPTER_SIZE).min(ENCOUNTERS / CHAPTER_SIZE - 1);
-        label(
-            &crate::format_text(self.zh, "rogue.chapter", &[&(chapter + 1).to_string()]),
-            810.,
-            104.,
-            18.,
-            SKYBLUE,
-        );
-        for i in 0..CHAPTER_SIZE {
-            let stage = chapter * CHAPTER_SIZE + i;
-            let r = rect(64. + i as f32 * 155., 130., 140., 34.);
-            draw_rectangle(
-                r.x,
-                r.y,
-                r.w,
-                r.h,
-                if stage < run.wins {
-                    Color::from_rgba(35, 72, 57, 255)
-                } else {
-                    Color::from_rgba(28, 38, 52, 255)
-                },
-            );
-            outline(
-                r.x,
-                r.y,
-                r.w,
-                r.h,
-                1.,
-                if stage == run.wins { GOLD } else { GRAY },
-            );
-            let key = if stage == ENCOUNTERS - 1 {
-                "rogue.boss"
-            } else if i == CHAPTER_SIZE - 1 {
-                "rogue.chapter_boss"
-            } else if i == 2 {
-                "rogue.elite"
-            } else {
-                "rogue.encounter"
-            };
-            label_centered(
-                &crate::format_text(self.zh, key, &[&(stage + 1).to_string()]),
-                r.x + r.w / 2.,
-                r.y + 23.,
-                16.,
-                WHITE,
-            );
-        }
+        self.draw_rogue_header(run);
+        fill(rect(64., 646., 910., 1.), EDGE);
         button(
             action(3),
             tr_key(self.zh, "build.exit"),
@@ -631,61 +705,98 @@ impl Session {
         );
         match run.phase {
             Phase::Seed => {
-                for (i, key) in ["rogue.seed.solid", "rogue.seed.blast"].iter().enumerate() {
+                label(tr_key(self.zh, "rogue.seed.choose"), 64., 192., 23., WHITE);
+                for (i, key) in ["rogue.seed.solid", "rogue.seed.blast"]
+                    .into_iter()
+                    .enumerate()
+                {
                     let r = card(i);
-                    button(r, "", frame.pointer, true);
-                    paragraph(
-                        tr_key(self.zh, key),
-                        r.x + 18.,
-                        r.y + 45.,
-                        r.w - 36.,
-                        22.,
-                        if i == 0 { GOLD } else { ORANGE },
+                    let accent = if i == 0 { BRASS } else { ORANGE };
+                    surface(r, accent, r.contains(frame.pointer), false);
+                    let (name, details) = tr_key(self.zh, key).split_once('|').unwrap_or(("", ""));
+                    label(name, r.x + 20., r.y + 48., 27., accent);
+                    let skill = if i == 0 {
+                        content::Skill::LightSlingshot
+                    } else {
+                        content::Skill::HeavySlingshot
+                    };
+                    crate::slingshot_art::draw(
+                        skill,
+                        rect(r.x + 86., r.y + 64., 118., 118.),
+                        Vec2::ZERO,
+                    );
+                    paragraph(details, r.x + 20., r.y + 211., r.w - 40., 17., MUTED);
+                    control(
+                        rect(r.x + 1., r.y + r.h - 42., r.w - 2., 41.),
+                        tr_key(self.zh, "rogue.seed.select"),
+                        frame.pointer,
+                        true,
+                        accent,
+                        true,
                     );
                 }
-                paragraph(
+                flow_text(
                     tr_key(self.zh, "rogue.seed.help"),
-                    710.,
-                    245.,
-                    270.,
-                    18.,
-                    LIGHTGRAY,
+                    698.,
+                    266.,
+                    272.,
+                    17.,
+                    MUTED,
                 );
-                button(
-                    action(2),
-                    tr_key(self.zh, "rogue.daily"),
-                    frame.pointer,
-                    true,
-                );
+                if run.seed == daily_seed() {
+                    primary(
+                        action(2),
+                        tr_key(self.zh, "rogue.daily.active"),
+                        frame.pointer,
+                    );
+                } else {
+                    button(
+                        action(2),
+                        tr_key(self.zh, "rogue.daily"),
+                        frame.pointer,
+                        true,
+                    );
+                }
             }
             Phase::Reward => {
                 label(tr_key(self.zh, "rogue.reward.title"), 64., 192., 24., GOLD);
                 if let Some(offers) = run.rewards {
                     for (i, p) in offers.iter().enumerate() {
                         let r = card(i);
-                        button(r, "", frame.pointer, true);
-                        let name = tr_key(self.zh, p.kind.key());
+                        let group = p.kind.group();
+                        let accent = group_color(group);
+                        surface(r, accent, r.contains(frame.pointer), false);
+                        fill(rect(r.x + 1., r.y + 1., r.w - 2., 3.), accent);
                         label(
-                            name,
-                            r.x + 18.,
-                            r.y + 42.,
-                            fit_size(name, 24., r.w - 36.),
-                            group_color(p.kind.group()),
-                        );
-                        label(
-                            &crate::format_text(self.zh, "rogue.tier", &[&p.tier.to_string()]),
-                            r.x + 18.,
-                            r.y + 72.,
+                            tr_key(self.zh, group_key(group)),
+                            r.x + 20.,
+                            r.y + 49.,
                             18.,
-                            if p.tier > 1 { GOLD } else { LIGHTGRAY },
+                            accent,
                         );
-                        paragraph(
+                        let name = perk_name(*p, self.zh);
+                        label(
+                            &name,
+                            r.x + 20.,
+                            r.y + 88.,
+                            fit_size(&name, 26., r.w - 40.),
+                            WHITE,
+                        );
+                        flow_text(
                             &description(*p, self.zh),
-                            r.x + 18.,
-                            r.y + 112.,
-                            r.w - 36.,
-                            17.,
-                            LIGHTGRAY,
+                            r.x + 20.,
+                            r.y + 140.,
+                            r.w - 40.,
+                            18.,
+                            MUTED,
+                        );
+                        control(
+                            rect(r.x + 1., r.y + r.h - 46., r.w - 2., 45.),
+                            tr_key(self.zh, "rogue.reward.take"),
+                            frame.pointer,
+                            true,
+                            accent,
+                            true,
                         );
                     }
                     paragraph(
@@ -730,128 +841,34 @@ impl Session {
                 }
             }
             Phase::Route => {
+                label(tr_key(self.zh, "rogue.route"), 64., 192., 23., WHITE);
                 let count = run.bounties.len();
-                for (i, b) in run.bounties.iter().enumerate() {
-                    let r = bounty_card(i, count);
-                    button(r, "", frame.pointer, true);
-                    let mut y = r.y + 22.;
-                    if let Some(key) = bounty_label(b) {
-                        label_centered(tr_key(self.zh, key), r.x + r.w / 2., y, 16., ORANGE);
-                        y += 26.;
-                    }
-                    let hero = if b.hero == content::SLINGSHOT_USER && b.kind == BountyKind::Boss {
-                        tr_key(self.zh, "rogue.mirror")
-                    } else if self.zh {
-                        HEROES[b.hero].zh
-                    } else {
-                        HEROES[b.hero].en
-                    };
-                    label(hero, r.x + 18., y, 24., WHITE);
-                    y += 36.;
-                    let hp = (HEROES[b.hero].hp * b.health as i32 / 100).max(1);
-                    let intel = if b.hidden {
-                        tr_key(self.zh, "rogue.hidden").into()
-                    } else {
-                        crate::format_text(
-                            self.zh,
-                            "rogue.intel",
-                            &[
-                                &hp.to_string(),
-                                &(HEROES[b.hero].mp * b.mana as i32 / 100).to_string(),
-                            ],
-                        )
-                    };
-                    paragraph(&intel, r.x + 18., y, 250., 16., LIGHTGRAY);
-                    y += 50.;
-                    if b.hero == content::SLINGSHOT_USER && b.kind == BountyKind::Boss {
-                        label(
-                            tr_key(self.zh, "rogue.enemy.mirror"),
-                            r.x + 18.,
-                            y,
-                            15.,
-                            SKYBLUE,
-                        );
-                        y += 34.;
-                    } else {
-                        let build = enemy_build_text(b.enemy_perks, self.zh);
-                        if !build.is_empty() {
-                            let text = crate::format_text(self.zh, "rogue.enemy.build", &[&build]);
-                            paragraph(&text, r.x + 18., y, 250., 15., SKYBLUE);
-                            y += 52.;
-                        }
-                    }
-                    if let Some(key) = b.modifier.description() {
-                        paragraph(tr_key(self.zh, key), r.x + 18., y, 250., 15., ORANGE);
-                        y += 48.;
-                    }
-                    if let Some(contract) = b.contract {
-                        paragraph(
-                            tr_key(self.zh, contract.description()),
-                            r.x + 18.,
-                            y,
-                            250.,
-                            14.,
-                            ORANGE,
-                        );
-                        y += 46.;
-                    }
-                    label(
-                        &crate::format_text(self.zh, "rogue.bounty", &[&b.gold.to_string()]),
-                        r.x + 18.,
-                        y,
-                        19.,
-                        GOLD,
-                    );
-                    y += 26.;
-                    label(
-                        tr_key(
-                            self.zh,
-                            match b.tree {
-                                Tree::Solid => "rogue.tree.solid",
-                                Tree::Blast => "rogue.tree.blast",
-                                Tree::Healing => "rogue.tree.healing",
-                                Tree::Mana => "rogue.tree.mana",
-                            },
-                        ),
-                        r.x + 18.,
-                        y,
-                        17.,
-                        color(b.tree),
+                for (i, bounty) in run.bounties.iter().enumerate() {
+                    self.draw_bounty_card(bounty, bounty_card(i, count), frame.pointer);
+                }
+                let shop_open = run.can_open_shop();
+                let hint = match (run.boss_ahead(), shop_open, run.room_used) {
+                    (true, true, false) => "rogue.route.boss_help",
+                    (true, true, true) => "rogue.route.boss_shop_available",
+                    (true, false, false) => "rogue.route.boss_shop_visited",
+                    (_, _, true) => "rogue.room.used",
+                    _ => "rogue.route.help",
+                };
+                flow_text(tr_key(self.zh, hint), 64., 565., 910., 17., MUTED);
+                let shop = if run.boss_ahead() {
+                    "rogue.shop.boss"
+                } else {
+                    "rogue.shop"
+                };
+                button(action(0), tr_key(self.zh, shop), frame.pointer, shop_open);
+                for (i, key) in ["rogue.forge", "rogue.event"].into_iter().enumerate() {
+                    button(
+                        action(i + 1),
+                        tr_key(self.zh, key),
+                        frame.pointer,
+                        !run.room_used,
                     );
                 }
-                paragraph(
-                    tr_key(
-                        self.zh,
-                        if count == 1 {
-                            "rogue.route.boss_help"
-                        } else {
-                            "rogue.route.help"
-                        },
-                    ),
-                    64.,
-                    578.,
-                    920.,
-                    18.,
-                    LIGHTGRAY,
-                );
-                button(
-                    action(0),
-                    tr_key(self.zh, "rogue.shop"),
-                    frame.pointer,
-                    !run.room_used,
-                );
-                button(
-                    action(1),
-                    tr_key(self.zh, "rogue.forge"),
-                    frame.pointer,
-                    !run.room_used,
-                );
-                button(
-                    action(2),
-                    tr_key(self.zh, "rogue.event"),
-                    frame.pointer,
-                    !run.room_used,
-                );
                 button(
                     disc_button(),
                     tr_key(self.zh, "rogue.disc"),
@@ -864,268 +881,29 @@ impl Session {
                     return;
                 };
                 label(tr_key(self.zh, kind.title()), 64., 200., 30., GOLD);
-                paragraph(
+                flow_text(
                     tr_key(self.zh, "rogue.event.help"),
                     64.,
                     235.,
-                    1050.,
-                    18.,
-                    LIGHTGRAY,
+                    910.,
+                    17.,
+                    MUTED,
                 );
                 for i in 0..2 {
                     let r = event_option(i);
-                    button(r, "", frame.pointer, run.event_available(i));
-                    paragraph(
-                        tr_key(self.zh, kind.option(i)),
-                        r.x + 24.,
-                        r.y + 55.,
-                        r.w - 48.,
-                        21.,
-                        WHITE,
+                    let text = tr_key(self.zh, kind.option(i));
+                    control(
+                        r,
+                        text,
+                        frame.pointer,
+                        run.event_available(i),
+                        BRASS,
+                        i == 0,
                     );
                 }
             }
             Phase::Arrange | Phase::Forge | Phase::Shop => {
-                for i in 0..CELLS {
-                    let r = cell(i);
-                    button(r, "", frame.pointer, true);
-                    if let Some(perk) = run.board[i] {
-                        let c = group_color(perk.kind.group());
-                        label_centered(
-                            tr_key(self.zh, perk.kind.key()),
-                            r.x + r.w / 2.,
-                            r.y + 35.,
-                            fit_size(tr_key(self.zh, perk.kind.key()), 17., r.w - 8.),
-                            c,
-                        );
-                        label_centered(
-                            &crate::format_text(self.zh, "rogue.tier", &[&perk.tier.to_string()]),
-                            r.x + r.w / 2.,
-                            r.y + 65.,
-                            16.,
-                            LIGHTGRAY,
-                        );
-                    }
-                    if run.selected == Some(i)
-                        || run.fusion.as_ref().is_some_and(|f| f.cells.contains(&i))
-                    {
-                        outline(r.x, r.y, r.w, r.h, 3., GOLD);
-                    }
-                    if run.pending_fusion.is_some() && run.board[i].is_none() {
-                        outline(r.x + 4., r.y + 4., r.w - 8., r.h - 8., 2., SKYBLUE);
-                    }
-                }
-                if let Some(perk) = run.pending_fusion {
-                    label(tr_key(self.zh, "rogue.fusion.place"), 500., 220., 24., GOLD);
-                    label(
-                        &perk_name(perk, self.zh),
-                        500.,
-                        270.,
-                        25.,
-                        group_color(perk.kind.group()),
-                    );
-                    paragraph(
-                        &description(perk, self.zh),
-                        500.,
-                        315.,
-                        458.,
-                        19.,
-                        LIGHTGRAY,
-                    );
-                    paragraph(
-                        tr_key(self.zh, "rogue.fusion.place.help"),
-                        500.,
-                        430.,
-                        458.,
-                        18.,
-                        LIGHTGRAY,
-                    );
-                } else if let Some(f) = &run.fusion {
-                    label(tr_key(self.zh, "rogue.fusion"), 500., 213., 24., GOLD);
-                    for (i, p) in f.offers.iter().enumerate() {
-                        button(
-                            rect(500., 250. + i as f32 * 80., 458., 64.),
-                            &perk_name(*p, self.zh),
-                            frame.pointer,
-                            true,
-                        );
-                        if rect(500., 250. + i as f32 * 80., 458., 64.).contains(frame.pointer) {
-                            paragraph(&description(*p, self.zh), 500., 525., 458., 18., LIGHTGRAY);
-                        }
-                    }
-                    paragraph(
-                        &crate::format_text(
-                            self.zh,
-                            "rogue.fusion.help",
-                            &[&f.cells.len().to_string(), &(f.cells.len() - 1).to_string()],
-                        ),
-                        500.,
-                        615.,
-                        460.,
-                        17.,
-                        LIGHTGRAY,
-                    );
-                    button(
-                        action(0),
-                        tr_key(self.zh, "rogue.reroll"),
-                        frame.pointer,
-                        f.reroll,
-                    );
-                } else if let Some(p) = run.tray.first() {
-                    label(tr_key(self.zh, "rogue.place"), 500., 220., 24., GOLD);
-                    label(
-                        &perk_name(*p, self.zh),
-                        500.,
-                        270.,
-                        25.,
-                        group_color(p.kind.group()),
-                    );
-                    paragraph(&description(*p, self.zh), 500., 315., 458., 19., LIGHTGRAY);
-                    button(
-                        rect(500., 455., 220., 38.),
-                        tr_key(self.zh, "rogue.rotate"),
-                        frame.pointer,
-                        run.tray.len() > 1,
-                    );
-                    button(
-                        rect(736., 455., 220., 38.),
-                        tr_key(self.zh, "rogue.skip"),
-                        frame.pointer,
-                        true,
-                    );
-                    paragraph(
-                        tr_key(self.zh, "rogue.place.help"),
-                        500.,
-                        525.,
-                        458.,
-                        18.,
-                        LIGHTGRAY,
-                    );
-                    button(
-                        action(0),
-                        tr_key(self.zh, "rogue.replace"),
-                        frame.pointer,
-                        run.selected.is_some(),
-                    );
-                } else {
-                    if run.phase == Phase::Shop {
-                        for i in 0..3 {
-                            let text = run
-                                .shop
-                                .get(i)
-                                .copied()
-                                .flatten()
-                                .map(|p| {
-                                    crate::format_text(
-                                        self.zh,
-                                        "rogue.price",
-                                        &[&perk_name(p, self.zh)],
-                                    )
-                                })
-                                .unwrap_or_else(|| tr_key(self.zh, "rogue.sold").into());
-                            button(
-                                rect(500., 210. + i as f32 * 64., 458., 52.),
-                                &text,
-                                frame.pointer,
-                                run.gold >= 25 && run.shop[i].is_some(),
-                            );
-                        }
-                        for i in 0..3 {
-                            if rect(500., 210. + i as f32 * 64., 458., 52.).contains(frame.pointer)
-                            {
-                                if let Some(perk) = run.shop[i] {
-                                    paragraph(
-                                        &description(perk, self.zh),
-                                        500.,
-                                        435.,
-                                        458.,
-                                        17.,
-                                        LIGHTGRAY,
-                                    );
-                                }
-                            }
-                        }
-                        button(
-                            rect(500., 492., 458., 30.),
-                            tr_key(self.zh, "rogue.shop.reroll"),
-                            frame.pointer,
-                            run.gold >= 10,
-                        );
-                        for i in 0..3 {
-                            button(
-                                rect(500. + i as f32 * 155., 540., 145., 40.),
-                                tr_key(
-                                    self.zh,
-                                    ["rogue.buy.hp", "rogue.buy.mp", "rogue.buy.cooldown"][i],
-                                ),
-                                frame.pointer,
-                                run.gold >= 20,
-                            );
-                        }
-                    } else {
-                        paragraph(
-                            tr_key(
-                                self.zh,
-                                if run.phase == Phase::Forge {
-                                    "rogue.forge.help"
-                                } else {
-                                    "rogue.disc.help"
-                                },
-                            ),
-                            500.,
-                            220.,
-                            458.,
-                            18.,
-                            LIGHTGRAY,
-                        );
-                        if let Some(p) = run.selected.and_then(|i| run.board[i]) {
-                            label(
-                                &perk_name(p, self.zh),
-                                500.,
-                                388.,
-                                24.,
-                                group_color(p.kind.group()),
-                            );
-                            paragraph(&description(p, self.zh), 500., 425., 458., 19., WHITE);
-                        }
-                        label(
-                            &crate::format_text(
-                                self.zh,
-                                "rogue.moves",
-                                &[&run.free_moves.to_string(), &run.move_cost().to_string()],
-                            ),
-                            500.,
-                            570.,
-                            18.,
-                            GOLD,
-                        );
-                        let keys = keystone_summary(keystones(&run.board), self.zh);
-                        if !keys.is_empty() {
-                            label(
-                                &crate::format_text(self.zh, "rogue.keystones", &[&keys]),
-                                500.,
-                                600.,
-                                15.,
-                                GOLD,
-                            );
-                        }
-                    }
-                    button(
-                        action(0),
-                        tr_key(self.zh, "rogue.dismantle"),
-                        frame.pointer,
-                        run.pending_fusion.is_none()
-                            && run.selected.is_some()
-                            && (run.free_moves > 0
-                                || run.phase == Phase::Forge && run.gold >= run.move_cost()),
-                    );
-                    button(
-                        action(2),
-                        tr_key(self.zh, "rogue.route"),
-                        frame.pointer,
-                        run.pending_fusion.is_none(),
-                    );
-                }
+                self.draw_rogue_workshop(run, frame.pointer)
             }
             Phase::Victory | Phase::Defeat => {
                 label(
@@ -1184,7 +962,7 @@ impl Session {
                         GOLD,
                     );
                 }
-                button(action(2), tr_key(self.zh, "build.new"), frame.pointer, true);
+                primary(action(2), tr_key(self.zh, "build.new"), frame.pointer);
             }
             Phase::Battle => {}
         }
@@ -1196,6 +974,480 @@ impl Session {
         flush_labels();
         set_default_camera();
     }
+    fn draw_rogue_header(&self, run: &Run) {
+        label(tr_key(self.zh, "rogue.title"), 64., 61., 32., WHITE);
+        let hp = format_text(
+            self.zh,
+            "rogue.hp",
+            &[&run.hp.to_string(), &run.hp_cap.to_string()],
+        );
+        label(&hp, 64., 98., 17., WHITE);
+        let bar = rect(64., 105., 164., 5.);
+        fill(bar, EDGE);
+        let ratio = (run.hp as f32 / run.hp_cap.max(1) as f32).clamp(0., 1.);
+        fill(
+            rect(bar.x, bar.y, bar.w * ratio, bar.h),
+            if ratio < 0.3 { ORANGE } else { GREEN },
+        );
+        label(
+            &format_text(self.zh, "rogue.gold", &[&run.gold.to_string()]),
+            251.,
+            98.,
+            17.,
+            BRASS,
+        );
+        let chapter = (run.wins / CHAPTER_SIZE).min(ENCOUNTERS / CHAPTER_SIZE - 1);
+        let detail = format_text(
+            self.zh,
+            "rogue.run_detail",
+            &[&run.heat.to_string(), &run.seed.to_string()],
+        );
+        label(&detail, 423., 98., fit_size(&detail, 15., 522.), MUTED);
+        let chapter_label = format_text(self.zh, "rogue.chapter", &[&(chapter + 1).to_string()]);
+        label(&chapter_label, 64., 146., 17., WHITE);
+        for i in 0..CHAPTER_SIZE {
+            let stage = chapter * CHAPTER_SIZE + i;
+            let r = rect(186. + i as f32 * 132., 124., 126., 34.);
+            let (accent, done, current) = (
+                if stage < run.wins { GREEN } else { BRASS },
+                stage < run.wins,
+                stage == run.wins,
+            );
+            fill(
+                r,
+                blend(PANEL, accent, if current || done { 0.14 } else { 0. }),
+            );
+            if current || done {
+                fill(rect(r.x, r.y + r.h - 2., r.w, 2.), accent);
+            }
+            let key = if stage == ENCOUNTERS - 1 {
+                "rogue.boss"
+            } else if i == CHAPTER_SIZE - 1 {
+                "rogue.chapter_boss"
+            } else if i == 2 {
+                "rogue.elite"
+            } else {
+                "rogue.encounter"
+            };
+            let name = format_text(self.zh, key, &[&(stage + 1).to_string()]);
+            label_centered(
+                &name,
+                r.x + r.w / 2.,
+                r.y + 23.,
+                fit_size(&name, 16., r.w - 12.),
+                if current || done { accent } else { MUTED },
+            );
+        }
+    }
+
+    fn draw_bounty_card(&self, b: &content::roguelike::Bounty, r: Rect, pointer: Vec2) {
+        let accent = color(b.tree);
+        surface(r, accent, r.contains(pointer), false);
+        fill(
+            rect(r.x + 1., r.y + 1., r.w - 2., 103.),
+            blend(PANEL, accent, 0.13),
+        );
+        hero_thumbnail(
+            self.thumbs(),
+            b.hero,
+            rect(r.x + 14., r.y + 12., 66., 79.2),
+            WHITE,
+        );
+        let mirror = b.hero == content::SLINGSHOT_USER && b.kind == BountyKind::Boss;
+        let hero = if mirror {
+            tr_key(self.zh, "rogue.mirror")
+        } else if self.zh {
+            HEROES[b.hero].zh
+        } else {
+            HEROES[b.hero].en
+        };
+        let x = r.x + 92.;
+        let hero_y = if let Some(key) = bounty_label(b) {
+            label(tr_key(self.zh, key), x, r.y + 29., 15., accent);
+            r.y + 58.
+        } else {
+            r.y + 45.
+        };
+        label(hero, x, hero_y, fit_size(hero, 25., r.w - 108.), WHITE);
+        let gold = format_text(self.zh, "rogue.bounty", &[&b.gold.to_string()]);
+        label(&gold, x, r.y + 85., fit_size(&gold, 17., r.w - 108.), BRASS);
+
+        let intel = if b.hidden {
+            tr_key(self.zh, "rogue.hidden").into()
+        } else {
+            format_text(
+                self.zh,
+                "rogue.intel",
+                &[
+                    &(HEROES[b.hero].hp * b.health as i32 / 100)
+                        .max(1)
+                        .to_string(),
+                    &(HEROES[b.hero].mp * b.mana as i32 / 100).to_string(),
+                ],
+            )
+        };
+        let x = r.x + 16.;
+        let w = r.w - 32.;
+        let y = flow_text(&intel, x, r.y + 128., w, 16., WHITE) + 5.;
+        let text = if mirror {
+            tr_key(self.zh, "rogue.enemy.mirror").to_string()
+        } else {
+            let build = enemy_build_text(b.enemy_perks, self.zh);
+            if build.is_empty() {
+                build
+            } else {
+                format_text(self.zh, "rogue.enemy.build", &[&build])
+            }
+        };
+        let mut y = flow_text(&text, x, y, w, 15., MUTED);
+        if let Some(key) = b.modifier.description() {
+            y = flow_text(tr_key(self.zh, key), x, y, w, 15., ORANGE);
+        }
+        if let Some(contract) = b.contract {
+            flow_text(
+                tr_key(self.zh, contract.description()),
+                x,
+                y,
+                w,
+                15.,
+                ORANGE,
+            );
+        }
+        let reward = tr_key(
+            self.zh,
+            match b.tree {
+                Tree::Solid => "rogue.tree.solid",
+                Tree::Blast => "rogue.tree.blast",
+                Tree::Healing => "rogue.tree.healing",
+                Tree::Mana => "rogue.tree.mana",
+            },
+        );
+        label(reward, x, r.y + r.h - 59., fit_size(reward, 17., w), accent);
+        control(
+            rect(r.x + 1., r.y + r.h - 43., r.w - 2., 42.),
+            tr_key(self.zh, "rogue.fight"),
+            pointer,
+            true,
+            BRASS,
+            true,
+        );
+    }
+
+    fn draw_rogue_workshop(&self, run: &Run, pointer: Vec2) {
+        let hovered = board_hit(pointer);
+        let selected = selected_perk(run);
+        let forecast = hovered.and_then(|i| fusion_preview(run, i));
+        let arranging = run.fusion.is_none() && run.pending_fusion.is_none();
+        label(tr_key(self.zh, "rogue.disc.title"), 64., 192., 23., WHITE);
+        let capacity = format_text(
+            self.zh,
+            "rogue.disc.capacity",
+            &[
+                &run.board.iter().flatten().count().to_string(),
+                &CELLS.to_string(),
+            ],
+        );
+        label(&capacity, 300., 192., fit_size(&capacity, 15., 158.), MUTED);
+        for (i, perk) in run.board.iter().enumerate() {
+            let r = cell(i);
+            let accent = perk.map_or(SKYBLUE, |p| group_color(p.kind.group()));
+            let matches = run.fusion.as_ref().is_some_and(|f| f.cells.contains(&i))
+                || forecast.as_ref().is_some_and(|cells| cells.contains(&i));
+            let place = perk.is_none()
+                && (run.pending_fusion.is_some()
+                    || arranging
+                        && (!run.tray.is_empty() || selected.is_some() && can_rearrange(run)));
+            let active = arranging && perk.is_some() || place;
+            if perk.is_some() || place {
+                surface(
+                    r,
+                    if matches { BRASS } else { accent },
+                    active && hovered == Some(i),
+                    matches || selected == Some(i),
+                );
+            } else {
+                fill(r, INK);
+                outline(r.x, r.y, r.w, r.h, 1., blend(INK, EDGE, 0.7));
+            }
+            if let Some(p) = perk {
+                fill(rect(r.x + 8., r.y + 8., r.w - 16., 2.), accent);
+                let name = tr_key(self.zh, p.kind.key());
+                let lines = wrap_label_text(name, 15., r.w - 12.);
+                for (j, line) in lines.iter().enumerate() {
+                    label_centered(
+                        line,
+                        r.x + r.w / 2.,
+                        r.y + if lines.len() == 1 {
+                            41.
+                        } else {
+                            32. + j as f32 * 16.
+                        },
+                        15.,
+                        WHITE,
+                    );
+                }
+                let tier = format_text(self.zh, "rogue.tier", &[&p.tier.to_string()]);
+                label_centered(&tier, r.x + r.w / 2., r.y + 72., 15., accent);
+            } else if place {
+                let c = if matches {
+                    BRASS
+                } else if hovered == Some(i) {
+                    SKYBLUE
+                } else {
+                    EDGE
+                };
+                let x = r.x + r.w / 2.;
+                let y = r.y + r.h / 2.;
+                fill(rect(x - 6., y - 1., 12., 2.), c);
+                fill(rect(x - 1., y - 6., 2., 12.), c);
+            }
+        }
+        let forecast_text = if forecast.is_some() {
+            "rogue.fusion.preview"
+        } else {
+            "rogue.disc.footer"
+        };
+        flow_text(
+            tr_key(self.zh, forecast_text),
+            64.,
+            601.,
+            394.,
+            15.,
+            if forecast.is_some() { BRASS } else { MUTED },
+        );
+
+        fill(rect(496., 205., 478., 421.), PANEL);
+        if let Some(perk) = run.pending_fusion {
+            label(
+                tr_key(self.zh, "rogue.fusion.place"),
+                512.,
+                234.,
+                23.,
+                BRASS,
+            );
+            self.draw_perk_detail(perk, 512., 285.);
+            flow_text(
+                tr_key(self.zh, "rogue.fusion.place.help"),
+                512.,
+                417.,
+                444.,
+                17.,
+                MUTED,
+            );
+        } else if let Some(fusion) = &run.fusion {
+            label(tr_key(self.zh, "rogue.fusion"), 512., 234., 23., BRASS);
+            for (i, p) in fusion.offers.iter().enumerate() {
+                self.draw_perk_offer(fusion_offer(i), *p, &perk_name(*p, self.zh), pointer, true);
+            }
+            let summary = format_text(
+                self.zh,
+                "rogue.fusion.help",
+                &[
+                    &fusion.cells.len().to_string(),
+                    &(fusion.cells.len() - 1).to_string(),
+                ],
+            );
+            flow_text(&summary, 512., 597., 444., 16., MUTED);
+            button(
+                action(0),
+                tr_key(self.zh, "rogue.reroll"),
+                pointer,
+                fusion.reroll,
+            );
+        } else if let Some(perk) = run.tray.first() {
+            let title = format_text(
+                self.zh,
+                "rogue.pending.title",
+                &[&run.tray.len().to_string()],
+            );
+            label(&title, 512., 234., 23., WHITE);
+            for (i, p) in run.tray.iter().take(TRAY_SLOTS).enumerate() {
+                let r = tray_slot(i);
+                let accent = group_color(p.kind.group());
+                surface(r, accent, r.contains(pointer), i == 0);
+                let name = tr_key(self.zh, p.kind.key());
+                label_centered(
+                    name,
+                    r.x + r.w / 2.,
+                    r.y + 29.,
+                    fit_size(name, 16., r.w - 10.),
+                    WHITE,
+                );
+                let tier = format_text(self.zh, "rogue.tier", &[&p.tier.to_string()]);
+                label_centered(&tier, r.x + r.w / 2., r.y + 53., 15., accent);
+            }
+            self.draw_perk_detail(*perk, 512., 352.);
+            if let Some(target) = selected.and_then(|i| run.board[i]) {
+                label(
+                    tr_key(self.zh, "rogue.replace.target"),
+                    512.,
+                    470.,
+                    16.,
+                    MUTED,
+                );
+                self.draw_perk_detail(target, 512., 498.);
+            } else {
+                flow_text(
+                    tr_key(self.zh, "rogue.pending.help"),
+                    512.,
+                    475.,
+                    444.,
+                    17.,
+                    MUTED,
+                );
+            }
+            button(action(0), tr_key(self.zh, "rogue.skip"), pointer, true);
+            if run.tray.len() > TRAY_SLOTS {
+                button(action(1), tr_key(self.zh, "rogue.rotate"), pointer, true);
+            }
+            control(
+                action(2),
+                tr_key(self.zh, "rogue.replace"),
+                pointer,
+                selected.is_some(),
+                BRASS,
+                true,
+            );
+        } else {
+            if run.phase == Phase::Shop {
+                self.draw_rogue_shop(run, pointer);
+            } else {
+                let forge = run.phase == Phase::Forge;
+                let title = if forge {
+                    "rogue.forge.title"
+                } else {
+                    "rogue.disc.inspect"
+                };
+                label(tr_key(self.zh, title), 512., 234., 23., WHITE);
+                if let Some(perk) = selected.or(hovered).and_then(|i| run.board[i]) {
+                    self.draw_perk_detail(perk, 512., 288.);
+                } else {
+                    flow_text(
+                        tr_key(self.zh, "rogue.inspect.help"),
+                        512.,
+                        286.,
+                        444.,
+                        17.,
+                        MUTED,
+                    );
+                }
+                let text = if run.free_moves > 0 {
+                    format_text(self.zh, "rogue.moves.free", &[&run.free_moves.to_string()])
+                } else if forge {
+                    format_text(self.zh, "rogue.moves.paid", &[&run.move_cost().to_string()])
+                } else {
+                    tr_key(self.zh, "rogue.moves.locked").into()
+                };
+                flow_text(
+                    &text,
+                    512.,
+                    424.,
+                    444.,
+                    17.,
+                    if can_rearrange(run) { BRASS } else { MUTED },
+                );
+                if can_rearrange(run) {
+                    flow_text(
+                        tr_key(self.zh, "rogue.moves.help"),
+                        512.,
+                        476.,
+                        444.,
+                        17.,
+                        MUTED,
+                    );
+                }
+                let keys = keystone_summary(keystones(&run.board), self.zh);
+                if !keys.is_empty() {
+                    let text = format_text(self.zh, "rogue.keystones", &[&keys]);
+                    flow_text(&text, 512., 549., 444., 15., BRASS);
+                }
+            }
+            if run.phase != Phase::Shop || run.free_moves > 0 {
+                button(
+                    action(0),
+                    tr_key(self.zh, "rogue.dismantle"),
+                    pointer,
+                    selected.is_some() && can_rearrange(run),
+                );
+            }
+            primary(action(2), tr_key(self.zh, "rogue.route"), pointer);
+        }
+    }
+
+    fn draw_perk_detail(&self, perk: Perk, x: f32, y: f32) {
+        let group = perk.kind.group();
+        let accent = group_color(group);
+        let text = perk_name(perk, self.zh);
+        label(&text, x, y, fit_size(&text, 24., 444.), WHITE);
+        label(tr_key(self.zh, group_key(group)), x, y + 25., 16., accent);
+        flow_text(&description(perk, self.zh), x, y + 49., 444., 17., MUTED);
+    }
+
+    fn draw_perk_offer(&self, r: Rect, perk: Perk, title: &str, pointer: Vec2, enabled: bool) {
+        let accent = group_color(perk.kind.group());
+        surface(r, accent, enabled && r.contains(pointer), false);
+        label(
+            title,
+            r.x + 12.,
+            r.y + 24.,
+            fit_size(title, 18., r.w - 24.),
+            if enabled { accent } else { MUTED },
+        );
+        flow_text(
+            &description(perk, self.zh),
+            r.x + 12.,
+            r.y + 46.,
+            r.w - 24.,
+            15.,
+            MUTED,
+        );
+    }
+
+    fn draw_rogue_shop(&self, run: &Run, pointer: Vec2) {
+        label(tr_key(self.zh, "rogue.shop.title"), 512., 234., 23., WHITE);
+        for i in 0..3 {
+            let r = shop_offer(i);
+            if let Some(perk) = run.shop.get(i).copied().flatten() {
+                let title = format_text(self.zh, "rogue.price", &[&perk_name(perk, self.zh)]);
+                self.draw_perk_offer(r, perk, &title, pointer, run.gold >= 25);
+            } else {
+                button(r, tr_key(self.zh, "rogue.sold"), pointer, false);
+            }
+        }
+        button(
+            shop_reroll(),
+            tr_key(self.zh, "rogue.shop.reroll"),
+            pointer,
+            run.gold >= 10,
+        );
+        label(
+            tr_key(self.zh, "rogue.shop.potions"),
+            512.,
+            521.,
+            18.,
+            WHITE,
+        );
+        for (i, key) in ["rogue.buy.hp", "rogue.buy.mp", "rogue.buy.cooldown"]
+            .into_iter()
+            .enumerate()
+        {
+            let r = shop_potion(i);
+            let enabled = run.gold >= 20;
+            surface(r, BRASS, enabled && r.contains(pointer), false);
+            let text = tr_key(self.zh, key);
+            let x = r.x + r.w / 2.;
+            label_centered(
+                text,
+                x,
+                r.y + 20.,
+                fit_size(text, 16., r.w - 12.),
+                if enabled { WHITE } else { MUTED },
+            );
+            let stock = format_text(self.zh, "rogue.shop.stock", &[&run.potions[i].to_string()]);
+            label_centered(&stock, x, r.y + 39., 13., MUTED);
+        }
+    }
+
     pub(super) fn draw_roguelike_battle(&self, frame: &Frame) {
         let Some(run) = &self.rogue else {
             return;
@@ -1238,15 +1490,26 @@ impl Session {
             17.,
             GOLD,
         );
-        let keys = keystone_summary(keystones(&self.rules(false).construction.perks), self.zh);
-        if !keys.is_empty() {
+        let bits = keystones(&self.rules(false).construction.perks);
+        if bits != 0 {
+            let panel = side_panel_rect(false);
+            let x = panel.x + 12.;
             label(
-                &crate::format_text(self.zh, "rogue.keystones", &[&keys]),
-                64.,
-                704.,
-                13.,
-                GOLD,
+                tr_key(self.zh, "rogue.keystones.title"),
+                x,
+                panel.y + panel.h - 78.,
+                15.,
+                BRASS,
             );
+            for (i, text) in keystone_labels(bits, self.zh).enumerate() {
+                label(
+                    text,
+                    x,
+                    panel.y + panel.h - 59. + i as f32 * 16.,
+                    fit_size(text, 14., panel.w - 24.),
+                    MUTED,
+                );
+            }
         }
         if self
             .rogue
@@ -1278,7 +1541,7 @@ impl Session {
                     &[&run.potions[i].to_string()],
                 ),
                 frame.pointer,
-                run.potions[i] > 0 && !self.enemy_turn,
+                self.rogue_potion_available(i) && !self.paused && self.interface.panel.is_none(),
             );
         }
     }
@@ -1303,15 +1566,17 @@ impl Session {
         dt * ui::BATTLE_SPEEDS[self.interface.battle_speed]
     }
     pub(super) fn draw_roguelike_entry(&self, frame: &Frame) {
-        button(
-            rect(20., 585., 110., 28.),
+        control(
+            ROGUE_NEW,
             tr_key(self.zh, "rogue.new"),
             frame.pointer,
             true,
+            BRASS,
+            false,
         );
         if self.saved_rogue.is_some() {
             button(
-                rect(136., 585., 110., 28.),
+                ROGUE_CONTINUE,
                 tr_key(self.zh, "rogue.continue"),
                 frame.pointer,
                 true,
@@ -1321,15 +1586,13 @@ impl Session {
     pub(super) fn roguelike_requested(&self, frame: &Frame) -> bool {
         !self.interface.opponent_step
             && (frame.key(KeyCode::B)
-                || frame.clicked(MouseButton::Left)
-                    && rect(20., 585., 110., 28.).contains(frame.pointer))
+                || frame.clicked(MouseButton::Left) && ROGUE_NEW.contains(frame.pointer))
     }
     pub(super) fn continue_requested(&self, frame: &Frame) -> bool {
         self.saved_rogue.is_some()
             && !self.interface.opponent_step
             && (frame.key(KeyCode::C)
-                || frame.clicked(MouseButton::Left)
-                    && rect(136., 585., 110., 28.).contains(frame.pointer))
+                || frame.clicked(MouseButton::Left) && ROGUE_CONTINUE.contains(frame.pointer))
     }
 }
 
@@ -1399,7 +1662,7 @@ mod tests {
             let plan = ranked[0].clone();
             assert!(!plan.steps.is_empty());
             assert_eq!(s.snapshot().json(), saved);
-            let rows = hints::plan_pages(&ranked[..ranked.len().min(6)]);
+            let rows = hints::plan_pages(&ranked, (s.hp, s.mp, s.enemy));
             let card = rows[0][0].1;
             assert!(!s.queue_hint_plan_at(vec2(card.x - 10., card.y - 10.)));
             assert!(s.queue_hint_plan_at(vec2(card.x + 20., card.y + 20.)));
@@ -1602,6 +1865,57 @@ mod tests {
         assert_eq!(run.phase, Phase::Arrange);
         assert_eq!(run.tray.len(), 2);
     }
+    #[test]
+    fn workshop_selects_a_pending_skill_and_previews_the_real_fusion() {
+        let mut s = Session::new_simulation();
+        s.start_roguelike_seed(123);
+        let solid = Perk {
+            kind: content::roguelike::Kind::Pierce,
+            tier: 1,
+        };
+        {
+            let run = s.rogue.as_mut().unwrap();
+            run.seed(Tree::Solid);
+            run.board[0] = Some(solid);
+            run.board[1] = Some(solid);
+            run.tray.swap(0, 1);
+        }
+        let click = |r: Rect| vec2(r.x + r.w / 2., r.y + r.h / 2.);
+        s.rogue_click(click(tray_slot(1)));
+        let run = s.rogue.as_ref().unwrap();
+        assert_eq!(run.tray[0], solid);
+        let before = run.clone();
+        assert_eq!(fusion_preview(run, 2), Some(vec![0, 1, 2]));
+        assert_eq!(fusion_preview(run, 0), None);
+        assert_eq!(*run, before);
+
+        s.rogue_click(click(cell(2)));
+        let run = s.rogue.as_ref().unwrap();
+        assert_eq!(run.board[2], Some(solid));
+        assert_eq!(run.fusion.as_ref().unwrap().cells, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn workshop_replace_requires_an_occupied_selected_cell() {
+        let mut s = Session::new_simulation();
+        s.start_roguelike_seed(123);
+        s.rogue.as_mut().unwrap().seed(Tree::Solid);
+        let click = |r: Rect| vec2(r.x + r.w / 2., r.y + r.h / 2.);
+        s.rogue.as_mut().unwrap().selected = Some(0);
+        s.rogue_click(click(action(2)));
+        assert_eq!(s.rogue.as_ref().unwrap().tray.len(), 4);
+        assert!(s.rogue.as_ref().unwrap().board[0].is_none());
+
+        s.rogue_click(click(cell(0)));
+        s.rogue_click(click(cell(0)));
+        let replacement = s.rogue.as_ref().unwrap().tray[0];
+        s.rogue_click(click(action(2)));
+        let run = s.rogue.as_ref().unwrap();
+        assert_eq!(run.board[0], Some(replacement));
+        assert_eq!(run.tray.len(), 2);
+        assert_eq!(run.selected, None);
+    }
+
     fn best_build_cell(run: &Run, perk: Perk) -> Option<usize> {
         let group = perk.kind.group();
         let mut best = None;

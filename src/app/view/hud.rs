@@ -63,25 +63,7 @@ impl Session {
             } else {
                 HEROES[id].en
             };
-            let room = panel.w - 24. - if active_side { 88. } else { 0. };
-            label(name, x, 116., fit_size(name, 24., room), WHITE);
-            if active_side {
-                let tag = Rect::new(panel.x + panel.w - 92., 99., 80., 26.);
-                draw_rectangle(
-                    tag.x,
-                    tag.y,
-                    tag.w,
-                    tag.h,
-                    Color::new(accent.r * 0.3, accent.g * 0.3, accent.b * 0.3, 1.),
-                );
-                label_centered(
-                    tr_key(self.zh, "ui.hud.draw_actors.active"),
-                    tag.x + tag.w / 2.,
-                    tag.y + 19.,
-                    17.,
-                    accent,
-                );
-            }
+            label(name, x, 116., fit_size(name, 24., panel.w - 24.), WHITE);
             let health_color = if enemy_side {
                 Color::new(1., 0.62, 0.62, 1.)
             } else {

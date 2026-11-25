@@ -23,28 +23,6 @@ pub(super) fn clear() {
         let _ = std::fs::remove_file(path);
     }
 }
-#[cfg(target_arch = "wasm32")]
-const KEY: &str = "battleblocks.rogue.v1";
-#[cfg(target_arch = "wasm32")]
-fn storage() -> Option<web_sys::Storage> {
-    web_sys::window()?.local_storage().ok().flatten()
-}
-#[cfg(target_arch = "wasm32")]
-pub(super) fn read() -> Option<String> {
-    storage()?.get_item(KEY).ok().flatten()
-}
-#[cfg(target_arch = "wasm32")]
-pub(super) fn write(text: &str) {
-    if let Some(storage) = storage() {
-        let _ = storage.set_item(KEY, text);
-    }
-}
-#[cfg(target_arch = "wasm32")]
-pub(super) fn clear() {
-    if let Some(storage) = storage() {
-        let _ = storage.remove_item(KEY);
-    }
-}
 #[cfg(not(target_arch = "wasm32"))]
 fn heat_path() -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
@@ -64,17 +42,51 @@ pub(super) fn write_heat(heat: u8) {
     }
 }
 #[cfg(target_arch = "wasm32")]
-const HEAT_KEY: &str = "battleblocks.rogue.heat";
-#[cfg(target_arch = "wasm32")]
-pub(super) fn read_heat() -> u8 {
-    storage()
-        .and_then(|storage| storage.get_item(HEAT_KEY).ok().flatten())
-        .and_then(|text| text.parse().ok())
-        .unwrap_or(0)
-}
-#[cfg(target_arch = "wasm32")]
-pub(super) fn write_heat(heat: u8) {
-    if let Some(storage) = storage() {
-        let _ = storage.set_item(HEAT_KEY, &heat.to_string());
+mod web {
+    const RUN: u32 = 0;
+    const HEAT: u32 = 1;
+
+    extern "C" {
+        fn bb_rogue_save_read(key: u32, ptr: *mut u8, capacity: usize) -> usize;
+        fn bb_rogue_save_write(key: u32, ptr: *const u8, len: usize);
+    }
+
+    fn read_key(key: u32) -> Option<String> {
+        let len = unsafe { bb_rogue_save_read(key, std::ptr::null_mut(), 0) };
+        if len == 0 {
+            return None;
+        }
+        let mut bytes = vec![0; len];
+        let copied = unsafe { bb_rogue_save_read(key, bytes.as_mut_ptr(), bytes.len()) };
+        if copied != len {
+            return None;
+        }
+        String::from_utf8(bytes).ok()
+    }
+
+    pub(in crate::app) fn read() -> Option<String> {
+        read_key(RUN)
+    }
+
+    pub(in crate::app) fn write(text: &str) {
+        unsafe { bb_rogue_save_write(RUN, text.as_ptr(), text.len()) }
+    }
+
+    pub(in crate::app) fn clear() {
+        unsafe { bb_rogue_save_write(RUN, std::ptr::null(), 0) }
+    }
+
+    pub(in crate::app) fn read_heat() -> u8 {
+        read_key(HEAT)
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(0)
+    }
+
+    pub(in crate::app) fn write_heat(heat: u8) {
+        let text = heat.to_string();
+        unsafe { bb_rogue_save_write(HEAT, text.as_ptr(), text.len()) }
     }
 }
+
+#[cfg(target_arch = "wasm32")]
+pub(super) use web::{clear, read, read_heat, write, write_heat};

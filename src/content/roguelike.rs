@@ -439,6 +439,7 @@ pub struct Run {
     pub seed: u64,
     pub heat: u8,
     pub room_used: bool,
+    shop_visited: bool,
     pub free_moves: usize,
     pub paid_moves: usize,
     pub route: Tree,
@@ -474,6 +475,7 @@ impl Run {
             seed,
             heat,
             room_used: false,
+            shop_visited: false,
             free_moves: 0,
             paid_moves: 0,
             route: Tree::Solid,
@@ -796,7 +798,7 @@ impl Run {
         }
         let chapter = self.wins / CHAPTER_SIZE;
         let final_boss = self.wins == ENCOUNTERS - 1;
-        let kind = if final_boss || self.wins % CHAPTER_SIZE == CHAPTER_SIZE - 1 {
+        let kind = if self.boss_ahead() {
             BountyKind::Boss
         } else if self.wins % CHAPTER_SIZE == 2 {
             BountyKind::Elite
@@ -893,11 +895,20 @@ impl Run {
             enemy_perks: enemy_perks(hero, kind),
         });
     }
+    pub fn boss_ahead(&self) -> bool {
+        self.wins < ENCOUNTERS && (self.wins + 1) % CHAPTER_SIZE == 0
+    }
+    pub fn can_open_shop(&self) -> bool {
+        self.phase == Phase::Route && !self.shop_visited && (self.boss_ahead() || !self.room_used)
+    }
     pub fn open_shop(&mut self) {
-        if self.room_used {
+        if !self.can_open_shop() {
             return;
         }
-        self.room_used = true;
+        self.shop_visited = true;
+        if !self.boss_ahead() {
+            self.room_used = true;
+        }
         self.phase = Phase::Shop;
         self.shop_rerolls = 0;
         self.shop.clear();
@@ -1053,6 +1064,7 @@ impl Run {
         self.bounties.clear();
         self.shop.clear();
         self.room_used = false;
+        self.shop_visited = false;
         if self.wins == ENCOUNTERS {
             self.rewards = None;
             self.phase = Phase::Victory;
@@ -1329,7 +1341,7 @@ impl Run {
             .unwrap_or_else(|| "-".into());
         let shop: Vec<_> = self.shop.iter().map(|p| perk_code(*p)).collect();
         let mut lines = vec![
-            "v2".into(),
+            "v3".into(),
             format!(
                 "{}|{}|{}|{}|{}|{}|{}|{}",
                 phase_code(self.phase),
@@ -1365,12 +1377,13 @@ impl Run {
                 self.potions[0], self.potions[1], self.potions[2]
             ),
             format!(
-                "{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}|{}",
                 self.shop_rerolls,
                 u8::from(self.room_used),
                 self.free_moves,
                 self.paid_moves,
-                u8::from(self.auto)
+                u8::from(self.auto),
+                u8::from(self.shop_visited)
             ),
             self.bounties.len().to_string(),
         ];
@@ -1388,7 +1401,7 @@ impl Run {
     pub fn from_save(text: &str) -> Option<Self> {
         let mut lines = text.lines();
         let version = lines.next()?;
-        if version != "v1" && version != "v2" {
+        if !matches!(version, "v1" | "v2" | "v3") {
             return None;
         }
         let head: Vec<_> = lines.next()?.split('|').collect();
@@ -1459,7 +1472,7 @@ impl Run {
                 })
             }
         };
-        let pending_fusion = if version == "v2" {
+        let pending_fusion = if version != "v1" {
             parse_perk(lines.next()?)?
         } else {
             None
@@ -1507,7 +1520,7 @@ impl Run {
             return None;
         }
         let flags: Vec<_> = lines.next()?.split('|').collect();
-        if flags.len() != 5 {
+        if flags.len() != if version == "v3" { 6 } else { 5 } {
             return None;
         }
         let bounties_len: usize = lines.next()?.parse().ok()?;
@@ -1524,6 +1537,14 @@ impl Run {
             return None;
         }
         let state: u64 = lines.next()?.parse().ok()?;
+        // Old saves only stored the shared room flag. Infer a shop visit
+        // when the shop is open or there is still stock.
+        let shop_visited = if version == "v3" {
+            flags[5] == "1"
+        } else {
+            phase == Phase::Shop || shop.iter().any(Option::is_some)
+        };
+
         Some(Self {
             phase,
             board,
@@ -1548,6 +1569,7 @@ impl Run {
             seed,
             heat,
             room_used: flags[1] == "1",
+            shop_visited,
             free_moves: flags[2].parse().ok()?,
             paid_moves: flags[3].parse().ok()?,
             route,
@@ -2017,9 +2039,9 @@ mod tests {
         let saved = run.to_save();
         let loaded = Run::from_save(&saved).expect("saved run");
         assert_eq!(loaded, run);
-        let v1_lines: Vec<_> = saved.lines().collect();
-        let mut v1 = v1_lines.clone();
+        let mut v1: Vec<_> = saved.lines().collect();
         v1[0] = "v1";
+        v1[12] = v1[12].rsplit_once('|').unwrap().0;
         v1.remove(6);
         let v1_loaded = Run::from_save(&v1.join("\n")).expect("v1 save");
         assert!(v1_loaded.pending_fusion.is_none());
@@ -2196,6 +2218,54 @@ mod tests {
         assert!(!run.swap(0, 0));
     }
     #[test]
+    fn boss_shop_is_available_after_forge_and_only_once_across_saves() {
+        for wins in [CHAPTER_SIZE - 1, ENCOUNTERS - 1] {
+            let mut run = Run::new(123, 650);
+            run.seed(Tree::Solid);
+            run.tray.clear();
+            run.wins = wins;
+            run.next_route();
+            run.open_forge();
+            run.next_route();
+
+            let saved = run.to_save();
+            let mut old: Vec<_> = saved.lines().collect();
+            old[0] = "v2";
+            old[12] = old[12].rsplit_once('|').unwrap().0;
+            let mut restored = Run::from_save(&old.join("\n")).unwrap();
+            assert!(restored.can_open_shop());
+            restored.open_shop();
+            let before = restored.potions[0];
+            let gold = restored.gold;
+            assert!(restored.buy_potion(0));
+            assert_eq!(restored.gold, gold - 20);
+            assert_eq!(restored.potions[0], before + 1);
+            restored.next_route();
+
+            let mut restored = Run::from_save(&restored.to_save()).unwrap();
+            assert!(!restored.can_open_shop());
+            restored.open_shop();
+            assert_eq!(restored.phase, Phase::Route);
+        }
+    }
+
+    #[test]
+    fn boss_shop_does_not_spend_the_forge_or_event_visit() {
+        let mut run = Run::new(123, 650);
+        run.seed(Tree::Solid);
+        run.tray.clear();
+        run.wins = CHAPTER_SIZE - 1;
+        run.next_route();
+        run.open_shop();
+        run.next_route();
+        assert!(run.open_event());
+        assert!(run.event_choice(1));
+        run.next_route();
+        assert!(!run.can_open_shop());
+        assert!(!run.open_event());
+    }
+
+    #[test]
     fn full_route_is_independent_of_disc_capacity_and_rooms_are_exclusive() {
         let mut run = Run::new(123, 650);
         run.seed(Tree::Blast);
@@ -2212,7 +2282,14 @@ mod tests {
             run.tray.clear();
             run.next_route();
             run.open_forge();
-            assert_eq!(run.phase, Phase::Route);
+            assert_eq!(
+                run.phase,
+                if run.boss_ahead() {
+                    Phase::Forge
+                } else {
+                    Phase::Route
+                }
+            );
             run.bounty = Some(run.bounties[0]);
             run.board = [None; CELLS];
             run.win(321, 650, 10);

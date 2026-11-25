@@ -321,9 +321,11 @@ impl Session {
 
 impl Session {
     fn draw_plan_hints(&mut self, frame: &Frame) {
+        use crate::app::hints::{plan_pages, plan_resource_details, PLAN_STEP_GAP, PLAN_STEP_Y};
         let ranked = self.ranked_ai_plans(false);
-        let plans = &ranked[..ranked.len().min(6)];
-        let pages = crate::app::hints::plan_pages(plans);
+        let current = (self.hp, self.mp, self.enemy);
+        let pages = plan_pages(&ranked, current);
+        let multiple_pages = pages.len() > 1;
         self.move_hint_page = self.move_hint_page.min(pages.len() - 1);
         let current_bottom = pages[self.move_hint_page]
             .last()
@@ -348,7 +350,8 @@ impl Session {
         let bottom = rows.last().map_or(340., |(_, r)| r.y + r.h).max(340.);
         // Border, rows and hit testing share geometry. Height follows the actual
         // step count; pagination bounds even the longest supported sequence.
-        let panel = Rect::new(sidebar_x(true, 574.), 208., 436., bottom - 208. + 46.);
+        let padding = if multiple_pages { 46. } else { 10. };
+        let panel = Rect::new(sidebar_x(true, 574.), 208., 436., bottom - 208. + padding);
         let footer_y = bottom + 14.;
         flush_labels();
         draw_rectangle(
@@ -377,7 +380,7 @@ impl Session {
             GRAY,
         );
         for &(i, rect) in rows {
-            let plan = &plans[i];
+            let plan = &ranked[i];
             let focused = rect.contains(frame.pointer);
             draw_rectangle(
                 rect.x,
@@ -394,21 +397,6 @@ impl Session {
                 1.,
                 if focused { GOLD } else { GRAY },
             );
-            let last = plan.steps.last().unwrap();
-            let mana: i32 = plan.steps.iter().map(|s| s.mana_cost).sum();
-            let blood: i32 = plan.steps.iter().map(|s| s.blood_cost).sum();
-            let title = format_text(
-                self.zh,
-                "ui.hints.plans.summary",
-                &[
-                    &(i + 1).to_string(),
-                    &format!("{:.1}", plan.score),
-                    &plan.damage.to_string(),
-                    &mana.to_string(),
-                    &blood.to_string(),
-                ],
-            );
-            line(&title, rect.x + 7., rect.y + 19., 15., GOLD);
             for (n, step) in plan.steps.iter().enumerate() {
                 let action = match step.action {
                     crate::app::planning::PlanAction::Shoot(_, aim) => format_text(
@@ -452,50 +440,41 @@ impl Session {
                         }
                     }
                 };
-                let y = rect.y + 40. + n as f32 * 42.;
+                let y = rect.y + PLAN_STEP_Y + n as f32 * PLAN_STEP_GAP;
                 line(
-                    &format_text(
-                        self.zh,
-                        "ui.hints.plans.step",
-                        &[&(n + 1).to_string(), &action],
-                    ),
+                    &if plan.steps.len() == 1 {
+                        action
+                    } else {
+                        format_text(
+                            self.zh,
+                            "ui.hints.plans.step",
+                            &[&(n + 1).to_string(), &action],
+                        )
+                    },
                     rect.x + 7.,
                     y,
                     15.,
                     SKYBLUE,
                 );
-                let details = format_text(
-                    self.zh,
-                    "ui.hints.plans.step_resources",
-                    &[
-                        &step.mana_cost.to_string(),
-                        &step.blood_cost.to_string(),
-                        &step.hp.to_string(),
-                        &step.mp.to_string(),
-                        &step.enemy_hp.to_string(),
-                    ],
-                );
-                line(&details, rect.x + 7., y + 17., 12., WHITE);
             }
-            line(
-                &format_text(
-                    self.zh,
-                    "ui.hints.plans.resources",
-                    &[
-                        &self.hp.to_string(),
-                        &last.hp.to_string(),
-                        &self.mp.to_string(),
-                        &last.mp.to_string(),
-                        &last.enemy_hp.to_string(),
-                    ],
-                ),
-                rect.x + 7.,
-                rect.y + rect.h - 9.,
-                13.,
-                LIGHTGRAY,
-            );
+            let details = [
+                "ui.hints.plans.mp_cost",
+                "ui.hints.plans.hp_cost",
+                "ui.hints.plans.after_hp",
+                "ui.hints.plans.after_mp",
+                "ui.hints.plans.after_enemy_hp",
+            ]
+            .into_iter()
+            .zip(plan_resource_details(plan, current))
+            .filter_map(|(key, value)| {
+                value.map(|value| format_text(self.zh, key, &[&value.to_string()]))
+            })
+            .reduce(|a, b| format_text(self.zh, "ui.hints.plans.join_details", &[&a, &b]));
+            if let Some(details) = details {
+                line(&details, rect.x + 7., rect.y + rect.h - 12., 13., LIGHTGRAY);
+            }
         }
-        if plans.is_empty() {
+        if ranked.is_empty() {
             line(
                 tr_key(self.zh, "ui.hints.plans.none"),
                 sidebar_x(true, 584.),
@@ -504,6 +483,9 @@ impl Session {
                 GOLD,
             );
         }
+        if !multiple_pages {
+            return;
+        }
         // Draw and click the footer at the same adaptive position.
         let footer = format_text(
             self.zh,
@@ -511,7 +493,7 @@ impl Session {
             &[
                 &(self.move_hint_page + 1).to_string(),
                 &pages.len().to_string(),
-                &plans.len().to_string(),
+                &pages.iter().map(Vec::len).sum::<usize>().to_string(),
             ],
         );
         line(&footer, sidebar_x(true, 664.), footer_y + 12., 13., GOLD);

@@ -50,7 +50,6 @@ dependencies = [
  "image",
  "lewton",
  "macroquad",
- "web-sys",
 ]
 
 [[package]]
