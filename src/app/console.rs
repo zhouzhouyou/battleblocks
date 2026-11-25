@@ -21,6 +21,7 @@ impl Session {
         frame.restart_command = false;
         // Process one command per frame so multiple CLI commands retain their order.
         if let Some(line) = self.console.commands.pop_front() {
+            self.console.record_command(&line);
             if !self.console.quiet() {
                 self.console.say(&format!("> {line}"));
             }
@@ -105,6 +106,33 @@ impl Session {
                             }
                         }
                         Command::Restart => frame.restart_command = true,
+                        Command::Win => {
+                            if self.choosing
+                                || self.roguelike_between_battles()
+                                || self.hp == 0
+                                || self.enemy == 0
+                            {
+                                self.console
+                                    .say(tr_key(self.console.zh, "debug.win.live_battle"));
+                            } else {
+                                self.console.checkpoint_edit(before.clone());
+                                let mut won = before.clone();
+                                won.enemy_hp = 0;
+                                won.pending.clear();
+                                won.charge_damage = None;
+                                won.charge_remaining = 0.;
+                                won.action_done = false;
+                                won.deadline = 0.;
+                                won.reward = false;
+                                won.chain = 0;
+                                won.paused = false;
+                                self.restore(won);
+                                self.console.open = false;
+                                self.console
+                                    .event("debug_edit", &line, &before, &self.snapshot());
+                                self.finish_battle_if_decided();
+                            }
+                        }
                         Command::Move(a, c) => {
                             if self.choosing
                                 || self.enemy_turn

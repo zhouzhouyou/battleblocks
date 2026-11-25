@@ -77,6 +77,9 @@ impl Session {
             }
         }
 
+        self.finish_battle_if_decided();
+    }
+    pub(super) fn finish_battle_if_decided(&mut self) {
         if (self.hp == 0 || self.enemy == 0) && !self.game_over_logged {
             self.console.event(
                 "battle_end",

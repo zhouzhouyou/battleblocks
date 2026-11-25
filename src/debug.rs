@@ -98,6 +98,9 @@ pub struct Console {
     follow_game: bool,
     scroll: usize,
     input: String,
+    command_history: VecDeque<String>,
+    command_history_index: Option<usize>,
+    command_draft: String,
     output: VecDeque<String>,
     pub commands: VecDeque<String>,
     history: Vec<Checkpoint>,
@@ -209,6 +212,9 @@ impl Console {
             follow_game: true,
             scroll: 0,
             input: String::new(),
+            command_history: VecDeque::new(),
+            command_history_index: None,
+            command_draft: String::new(),
             output: VecDeque::new(),
             commands,
             history: Vec::new(),
@@ -309,7 +315,43 @@ impl Console {
         for line in lines {
             self.say(&line);
         }
+        self.say(crate::tr_key(self.zh, "debug.help.win"));
+        self.say(crate::tr_key(self.zh, "debug.help.command_history"));
     }
+    pub(crate) fn record_command(&mut self, line: &str) {
+        let line = line.trim();
+        if line.is_empty() || self.command_history.back().is_some_and(|last| last == line) {
+            return;
+        }
+        if self.command_history.len() == 100 {
+            self.command_history.pop_front();
+            if let Some(index) = &mut self.command_history_index {
+                *index = index.saturating_sub(1);
+            }
+        }
+        self.command_history.push_back(line.to_owned());
+    }
+
+    fn browse_commands(&mut self, older: bool) {
+        let next = match (older, self.command_history_index) {
+            (true, Some(index)) => Some(index.saturating_sub(1)),
+            (true, None) => {
+                let Some(index) = self.command_history.len().checked_sub(1) else {
+                    return;
+                };
+                self.command_draft = std::mem::take(&mut self.input);
+                Some(index)
+            }
+            (false, Some(index)) => (index + 1 < self.command_history.len()).then_some(index + 1),
+            (false, None) => return,
+        };
+        self.command_history_index = next;
+        self.input = match next {
+            Some(index) => self.command_history[index].clone(),
+            None => std::mem::take(&mut self.command_draft),
+        };
+    }
+
     pub fn input(&mut self) {
         let toggle = is_key_pressed(KeyCode::GraveAccent) || is_key_pressed(KeyCode::F1);
         let mut chars = Vec::new();
@@ -320,6 +362,11 @@ impl Console {
             self.open = !self.open;
         }
         if self.open {
+            if is_key_pressed(KeyCode::Up) {
+                self.browse_commands(true);
+            } else if is_key_pressed(KeyCode::Down) {
+                self.browse_commands(false);
+            }
             for c in chars {
                 if !c.is_control() && !['～', '~', '`'].contains(&c) && self.input.len() < 2048 {
                     self.input.push(c);
@@ -334,6 +381,8 @@ impl Console {
             if is_key_pressed(KeyCode::Enter) && !self.input.trim().is_empty() {
                 let line = std::mem::take(&mut self.input);
                 self.commands.push_back(line);
+                self.command_history_index = None;
+                self.command_draft.clear();
                 self.scroll = 0;
             }
             let wheel = mouse_wheel().1;

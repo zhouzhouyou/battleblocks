@@ -567,3 +567,6 @@ rogue.shop.stock	Owned: {0}	已持有 {0}
 rogue.route.boss_help	Visit the shop once before the boss. You can also visit the forge or event.	首领战前可进一次商店买药，另外还可选择铸造或事件。
 rogue.route.boss_shop_available	The pre-boss shop is still open for supplies.	开战前仍可进入商店补充药水。
 rogue.route.boss_shop_visited	Shop visit used. You can still visit the forge or event.	已访问战前商店，仍可选择铸造或事件。
+debug.help.win	Battle\twin ends the active battle in your favor	战斗\twin 直接赢得当前战斗
+debug.help.command_history	Commands\tUp and Down browse command history	命令\t↑ / ↓ 浏览历史命令
+debug.win.live_battle	win requires an active battle.	win 只能在进行中的战斗里使用。

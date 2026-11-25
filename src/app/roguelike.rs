@@ -1853,6 +1853,26 @@ mod tests {
         assert_eq!(run.bounty.unwrap().kind, BountyKind::Elite);
     }
     #[test]
+    fn debug_win_enters_the_normal_campaign_reward_screen() {
+        let mut s = setup();
+        s.pending.push((0, 0));
+        s.action_done = true;
+        s.paused = true;
+        s.queue_headless_command("win".into());
+        s.headless_step_command();
+        assert_eq!(s.enemy, 0);
+        assert!(s.pending.is_empty());
+        assert!(s.game_over_logged);
+
+        let mut frame = Frame::headless(0.);
+        assert!(s.roguelike_frame(&mut frame));
+        let run = s.rogue.as_ref().unwrap();
+        assert_eq!(run.phase, Phase::Reward);
+        assert_eq!(run.wins, 1);
+        assert!(run.rewards.is_some());
+    }
+
+    #[test]
     fn reward_card_click_advances_to_arrange() {
         let mut s = setup();
         s.hp = 321;

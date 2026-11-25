@@ -9,6 +9,7 @@ pub enum Command {
     Export,
     Undo(bool),
     Restart,
+    Win,
     Resolve,
     Shuffle,
     Seed(u64),
@@ -127,6 +128,7 @@ pub fn parse(input: &str) -> Result<Command, ParseError> {
         "undo" if words.len() == 1 => Ok(Command::Undo(false)),
         "undo" if words.as_slice() == ["undo", "player"] => Ok(Command::Undo(true)),
         "restart" if words.len() == 1 => Ok(Command::Restart),
+        "win" if words.len() == 1 => Ok(Command::Win),
         "resolve" if words.len() == 1 => Ok(Command::Resolve),
         "shuffle" if words.len() == 1 => Ok(Command::Shuffle),
         "seed" if words.len() == 2 => Ok(Command::Seed(
