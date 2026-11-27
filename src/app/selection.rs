@@ -6,6 +6,9 @@ impl Session {
                 self.start_roguelike();
                 return true;
             }
+            if self.daily_roguelike_requested(frame) {
+                return true;
+            }
             if self.continue_requested(frame) {
                 self.continue_roguelike();
                 return true;

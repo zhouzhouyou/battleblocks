@@ -52,6 +52,7 @@ fn config(skill: Skill, rules: Rules) -> ProjectileConfig {
                     gravity_direction: board::Gravity::Down,
                     radius: number(7),
                     direct_reward: rule(8),
+                    impact_burst: None,
                     explosion: (radius > 0.).then(|| Explosion {
                         radius,
                         mass: number(16),
@@ -95,7 +96,7 @@ fn config(skill: Skill, rules: Rules) -> ProjectileConfig {
         .find(|(s, a, _)| *s == skill && *a == rules.awake)
         .expect("projectile phase configuration")
         .2;
-    let config = roguelike::projectile(&rules.construction.perks, skill, config);
+    let config = roguelike::projectile(&rules.construction, skill, config);
     ProjectileConfig {
         from_right: rules.launch_from_right,
         gravity_direction: rules.board_mechanics.gravity(),
@@ -191,17 +192,14 @@ pub fn handle(
             );
             let direct: Vec<_> = flight.hits.iter().map(|h| h.cell).collect();
             let mut batch = rewards(board, &direct, config.direct_reward, skill, false);
-            if let Some(explosion) = config.explosion {
-                batch.events.extend(
-                    rewards(
-                        board,
-                        &flight.explosion_cells,
-                        explosion.reward,
-                        skill,
-                        true,
-                    )
-                    .events,
-                );
+            let blast_reward = match flight.ammo {
+                Ammo::Solid => config.impact_burst.map(|burst| burst.reward),
+                Ammo::Explosive => config.explosion.map(|explosion| explosion.reward),
+            };
+            if let Some(rule) = blast_reward {
+                batch
+                    .events
+                    .extend(rewards(board, &flight.explosion_cells, rule, skill, true).events);
             }
             let totals = batch.totals();
             effect.hp = totals.0;

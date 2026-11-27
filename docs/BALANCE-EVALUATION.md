@@ -88,7 +88,7 @@ python tools/benchmark_balance.py --training .local/analysis/evaluation-runs/tra
 
 ## 悬赏之路
 
-悬赏之路用独立的整轮通关测试，基准为热力 0、实弹与爆破各 24 个固定种子。双方用默认战斗 AI，战间采用固定的买牌、放置、用血药及悬赏选择策略，两条路线分别以至少 30% 通关为验收线。测试输出每局结束场次和各路线通关数；中断会使测试失败。此数值用于回归，不能代替真人通关数据。
+悬赏之路用独立的整轮通关测试，基准为热力 0、空构筑开局。双方使用默认战斗 AI，自动选择悬赏、购买和领取强化，并按固定生命阈值用药。分别测试优先实弹和优先爆破的两套选牌偏好，各使用同一批 24 个固定种子。两种偏好的完整通关率分别须在 30%～60% 之间，中断会使测试失败。该结果用于自动对战回归。可通过 `BATTLEBLOCKS_ROGUE_FIRST_SEED` 指定独立种子批次复验。
 
 ```sh
 cargo test --locked --release --bin battleblocks rogue_autoplay_samples_clear_rate -- --ignored --nocapture

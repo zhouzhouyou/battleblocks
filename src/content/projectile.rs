@@ -50,6 +50,11 @@ pub struct Explosion {
     pub reward: RewardRule,
 }
 #[derive(Clone, Copy, Debug)]
+pub struct ImpactBurst {
+    pub radius: f64,
+    pub reward: RewardRule,
+}
+#[derive(Clone, Copy, Debug)]
 pub struct ProjectileConfig {
     pub from_right: bool,
     pub min_speed: f64,
@@ -61,6 +66,7 @@ pub struct ProjectileConfig {
     pub radius: f64,
     pub direct_reward: RewardRule,
     pub explosion: Option<Explosion>,
+    pub impact_burst: Option<ImpactBurst>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
@@ -93,6 +99,7 @@ pub struct Flight {
     pub hits: Vec<Hit>,
     pub explosion_cells: Vec<(usize, usize)>,
     pub explosion_radius: Option<f64>,
+    pub impact_burst_radius: Option<f64>,
 }
 impl Flight {
     pub fn position(&self, time: f64) -> Point {
@@ -195,6 +202,7 @@ impl ProjectileConfig {
             hits: vec![],
             explosion_cells: vec![],
             explosion_radius: None,
+            impact_burst_radius: None,
         };
         let acceleration = flight.acceleration();
         // A finite bound on horizontal exit, including a shot that reverses before
@@ -281,21 +289,50 @@ impl ProjectileConfig {
             {
                 flight.explosion_radius = Some(explosion.radius);
                 let center = flight.position(flight.duration);
-                for (y, row) in board.iter().enumerate() {
-                    for (x, tile) in row.iter().enumerate() {
-                        if *tile < 7
-                            && !flight.hits.iter().any(|h| h.cell == (x, y))
-                            && distance_squared(center, (x, y)) <= explosion.radius.powi(2) + EPS
-                        {
-                            flight.explosion_cells.push((x, y));
-                        }
-                    }
-                }
+                flight.collect_blast_cells(board, explosion.radius, &[center]);
+            }
+        }
+        if let Some(burst) = self.impact_burst.filter(|_| aim.ammo == Ammo::Solid) {
+            if !flight.hits.is_empty() {
+                flight.impact_burst_radius = Some(burst.radius);
+                let centers: Vec<_> = flight.hits.iter().map(Hit::tile_center).collect();
+                flight.collect_blast_cells(board, burst.radius, &centers);
             }
         }
         flight
     }
 }
+impl Hit {
+    pub fn tile_center(&self) -> Point {
+        Point {
+            x: self.cell.0 as f64 + 0.5,
+            y: self.cell.1 as f64 + 0.5,
+        }
+    }
+}
+
+impl Flight {
+    fn collect_blast_cells(&mut self, board: &Board, radius: f64, centers: &[Point]) {
+        let mut direct = [[false; N]; N];
+        for hit in &self.hits {
+            direct[hit.cell.1][hit.cell.0] = true;
+        }
+        let radius_squared = radius.powi(2) + EPS;
+        for (y, row) in board.iter().enumerate() {
+            for (x, &tile) in row.iter().enumerate() {
+                if tile < 7
+                    && !direct[y][x]
+                    && centers
+                        .iter()
+                        .any(|&center| distance_squared(center, (x, y)) <= radius_squared)
+                {
+                    self.explosion_cells.push((x, y));
+                }
+            }
+        }
+    }
+}
+
 fn distance_squared(p: Point, cell: (usize, usize)) -> f64 {
     let x = p.x - p.x.clamp(cell.0 as f64, cell.0 as f64 + 1.);
     let y = p.y - p.y.clamp(cell.1 as f64, cell.1 as f64 + 1.);
@@ -409,8 +446,8 @@ impl Flight {
             })
             .collect::<Vec<_>>()
             .join(",");
-        format!("{{\"ammo\":\"{:?}\",\"origin\":[{},{}],\"velocity\":[{},{}],\"gravity\":{},\"gravity_direction\":\"{:?}\",\"duration\":{},\"end\":\"{:?}\",\"hits\":[{}],\"explosion_cells\":[{}],\"explosion_radius\":{}}}", self.ammo,self.origin.x,self.origin.y,self.velocity.x,self.velocity.y,self.gravity,self.gravity_direction,self.duration,self.end,hits,
-            self.explosion_cells.iter().map(|(x,y)| format!("[{x},{y}]")).collect::<Vec<_>>().join(","), self.explosion_radius.map(|r| r.to_string()).unwrap_or("null".into()))
+        format!("{{\"ammo\":\"{:?}\",\"origin\":[{},{}],\"velocity\":[{},{}],\"gravity\":{},\"gravity_direction\":\"{:?}\",\"duration\":{},\"end\":\"{:?}\",\"hits\":[{}],\"explosion_cells\":[{}],\"explosion_radius\":{},\"impact_burst_radius\":{}}}", self.ammo,self.origin.x,self.origin.y,self.velocity.x,self.velocity.y,self.gravity,self.gravity_direction,self.duration,self.end,hits,
+            self.explosion_cells.iter().map(|(x,y)| format!("[{x},{y}]")).collect::<Vec<_>>().join(","), self.explosion_radius.map(|r| r.to_string()).unwrap_or("null".into()), self.impact_burst_radius.map(|r| r.to_string()).unwrap_or("null".into()))
     }
 }
 #[cfg(test)]
@@ -618,6 +655,7 @@ mod tests {
             hits: vec![],
             explosion_cells: vec![],
             explosion_radius: None,
+            impact_burst_radius: None,
         };
         let a = contact(&flight, (3, 0), 0.15).unwrap();
         let b = contact(&flight, (3, 1), 0.15).unwrap();

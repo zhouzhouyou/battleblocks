@@ -6,6 +6,7 @@ miniquad_add_plugin({
         const encoder = new TextEncoder();
         const decoder = new TextDecoder();
 
+        imports.env.bb_rogue_reduced_motion = () => Number(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
         imports.env.bb_rogue_save_read = (key, ptr, capacity) => {
             try {
                 const text = window.localStorage.getItem(keys[key]);

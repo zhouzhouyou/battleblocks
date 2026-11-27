@@ -549,6 +549,7 @@ impl Session {
         self.draw_roguelike_battle(frame);
         self.interface
             .draw_panel(self.zh, self.muted, self.tiles(), frame.pointer);
+        self.draw_rogue_exit(frame.pointer);
         self.console.draw();
         flush_labels();
         set_default_camera();

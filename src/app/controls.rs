@@ -1,6 +1,9 @@
 use super::*;
 impl Session {
     pub(super) fn controls(&mut self, frame: &mut Frame) {
+        if self.rogue_exit_input(frame) {
+            return;
+        }
         let old_zh = self.zh;
         frame.ui_consumed = if !frame.was_console_open && !self.console.open {
             self.interface.input(
@@ -33,10 +36,7 @@ impl Session {
                     frame.pause_click = true;
                     match i {
                         0 => self.paused = false,
-                        1 => {
-                            self.enter_selection();
-                            self.paused = false;
-                        }
+                        1 => self.request_selection(),
                         2 => frame.restart_command = true,
                         _ => self.interface.panel = Some(ui::Panel::Settings),
                     }
@@ -70,6 +70,9 @@ impl Session {
             || frame.ui_consumed
             || frame.pause_click
             || frame.over_click;
+        if self.rogue_exit.is_some() {
+            return;
+        }
         if frame.key(KeyCode::L) {
             self.zh = !self.zh;
         }
@@ -85,7 +88,13 @@ impl Session {
             }
         }
         if frame.key(KeyCode::E) {
-            self.enter_selection();
+            if self.rogue.is_none() {
+                self.enter_selection();
+            } else if self.interface.panel.is_none() {
+                self.request_selection();
+                frame.block_input = true;
+                return;
+            }
         }
         if old_zh != self.zh {
             if let Some(audio) = &self.audio {

@@ -391,53 +391,34 @@ settings.battle_speed_help	Applies immediately to combat, animations and AI paci
 rogue.new	Bounty Trail [B]	构筑新局 [B]
 rogue.continue	Continue [C]	继续 [C]
 rogue.daily	Daily seed	每日种子
-rogue.daily.active	Daily seed selected	已选每日种子
-rogue.title	BOUNTY TRAIL · Slingshot skill disc	悬赏之路 · 弹弓手构筑
+rogue.title	BOUNTY TRAIL · Slingshot build	悬赏之路 · 弹弓手构筑
 rogue.boss	Final boss	最终首领
 rogue.elite	Elite encounter	精英悬赏
 rogue.encounter	Bounty {0}	悬赏 {0}
 rogue.perk	{0} · T{1}	{0} · T{1}
-rogue.tier	T{0}	T{0}
-rogue.seed.solid	Solid shot|Trace valuable tiles.|Improve piercing rewards and aim.	实弹路线|沿轨迹寻找高价值方块。|提高穿透收益，拓宽瞄准角度。
-rogue.seed.blast	Explosive shot|Choose where to detonate.|Unlock heavy explosive ammo early.	爆破路线|选择爆心，经营覆盖范围。|提前解锁重型爆弹。
-rogue.seed.help	Three chapters, 18 bounties.|Placed skills are active. Match three of the same group and tier in a row or column to upgrade.|Health carries between fights. Starting mana resets to 40, or 80 with the mana keystone.	三章共十八场，章末迎战首领。|技能放入盘中即生效，同组同阶横纵三连可升级。|战间生命保留，下一战初始魔力为 40，魔力质变后为 80。
 rogue.threat.zombie	Threat: healing and endurance	威胁：恢复与持久战
 rogue.threat.imp	Threat: healing converted to attacks	威胁：治疗转攻击
 rogue.threat.demon	Threat: concentrated burst damage	威胁：集中爆发伤害
 rogue.threat.wizard	Threat: powerful mana-fueled skills	威胁：高魔力技能压制
 rogue.threat.elf	Threat: ranged damage and healing	威胁：远程攻击与治疗
 rogue.threat.goblin	Threat: resource theft	威胁：掠夺棋盘资源
-rogue.hidden	Incomplete intel|HP/MP hidden; highest reward	情报不完整|生命魔力未知，赏金最高
+rogue.hidden	HP and mana unknown	生命和魔力未知
 rogue.intel	Starting HP {0}|Mana cap {1}	初始生命 {0}|基础魔力上限 {1}
 rogue.bounty	Bounty: {0} gold	悬赏：{0} 金币
 rogue.tree.solid	Reward focus: solid shot	奖励倾向：实弹
 rogue.tree.blast	Reward focus: blast shot	奖励倾向：爆破
 rogue.tree.healing	Reward focus: healing	奖励倾向：恢复
 rogue.tree.mana	Reward focus: mana	奖励倾向：魔力
-rogue.route.help	Fight now or visit one room first: shop, forge or event.	可以直接开战，也可以先访问商店、铸造或事件一次。
 rogue.shop	Visit shop	前往商店
-rogue.shop.boss	Pre-boss shop	首领战前商店
-rogue.forge	Visit forge	前往铸造
-rogue.disc	Inspect skill disc	查看技能盘
-rogue.fusion	Fusion · choose your upgrade	技能合成 · 选择升级方向
-rogue.fusion.help	Consume {0} skills, gain 1; free {1} cells.	消耗 {0} 个技能，获得 1 个，腾出 {1} 格。
-rogue.fusion.place	Place upgraded skill	放置升级技能
-rogue.fusion.place.help	Click any empty cell to place the upgraded block.	点击任意空格放置升级后的技能方块。
-rogue.reroll	Reroll one alternative · once	重选一个转型候选 · 一次
-rogue.rotate	More pending skills	更多待放技能
-rogue.skip	Discard this reward	放弃此技能
-rogue.replace	Replace selected skill	替换选中技能
-rogue.price	{0} · 25 gold	{0} · 25 金币
+rogue.price	{0} · {1} gold	{0} · {1} 金币
 rogue.sold	Sold out	已售出
 rogue.buy.hp	Heal potion · 20	治疗药水 · 20
 rogue.buy.mp	Mana potion · 20	魔力药水 · 20
 rogue.buy.cooldown	Cooldown potion · 20	冷却药水 · 20
-rogue.dismantle	Dismantle selected skill	拆解选中技能
-rogue.route	Choose next bounty	选择下一份悬赏
-rogue.disc.footer	Same group + tier · neutral wildcard · 3 in a line · T3 cap	同组同阶三连升级 · 中立万能件 · 不下落 · 最高 T3
+rogue.route	Choose your next stop	选择下一站
 rogue.victory	Trail completed · Boss defeated	挑战完成 · 首领已击败
 rogue.defeat	Your trail ends here	本次悬赏之路结束
-rogue.end.help	Try a different route or combine both.|A fresh run begins with a new skill disc.	可以尝试另一条路线，或组合实弹与爆破。|重新开始会重置技能盘、金币与挑战进度。
+rogue.end.help	Try a different route or combine both.|A fresh run resets upgrades, gold and bounty progress.	可以尝试另一条路线，或组合实弹与爆破。|重新开始会重置强化、金币与悬赏进度。
 rogue.auto.on	Auto: ON	自动：开启
 rogue.auto.off	Auto: OFF	自动：关闭
 rogue.battle.stage	Bounty {0}/18	悬赏 {0}/18
@@ -469,8 +450,8 @@ rogue.armor_pierce	Armor Piercing	穿甲爆破
 rogue.kindle	Kindle	余烬回春
 rogue.conduit	Conduit	节流蓄能
 rogue.vital_flow	Vital Flow	生命洪流
-rogue.group.neutral	Neutral	中立
-rogue.group.cross	Cross	交叉
+rogue.group.neutral	Utility	通用
+rogue.group.cross	Hybrid	交叉
 rogue.keystone.solid	Solid: every shot detonates	实弹：每发弹丸都会爆炸
 rogue.keystone.blast	Blast: wider, stronger explosions	爆破：爆炸范围与收益提高
 rogue.keystone.healing	Healing: +10 HP each turn end	恢复：回合结束恢复10
@@ -481,20 +462,20 @@ rogue.desc.fortune	After a victory: +{1} gold.	战斗胜利后获得 {1} 金币�
 rogue.desc.resolve	Max HP +{9}.	生命上限增加 {9}。
 rogue.desc.focus	Mana cap +{6}.	魔力上限增加 {6}。
 rogue.desc.recovery	After a victory: restore {2} HP.	战斗胜利后恢复 {2} 生命。
-rogue.desc.armor_pierce	Explosion damage yield +{4}%.	爆炸伤害收益提高 {4}%。
-rogue.desc.kindle	Explosion healing yield +{4}%.	爆炸治疗收益提高 {4}%。
-rogue.desc.conduit	Direct projectile mana yield +{4}%.	直接穿透魔力收益提高 {4}%。
+rogue.desc.armor_pierce	Explosion damage bonus {4}.	爆炸伤害加成 {4}。
+rogue.desc.kindle	Explosion healing bonus {4}.	爆炸治疗加成 {4}。
+rogue.desc.conduit	Piercing mana bonus {4}.	穿透魔力加成 {4}。
 rogue.desc.vital_flow	Turn end: heal {5} and gain {5} mana.	回合结束恢复 {5} 生命并获得 {5} 魔力。
-rogue.desc.velocity	Both slingshots: launch speed +{8}%.	两种弹弓初速提高 {8}%。
-rogue.desc.pierce	Direct projectile damage yield +{2}%.|Explosion yield is unchanged.	直接穿透伤害收益提高 {2}%。|爆炸收益不受此加成。
-rogue.desc.precision	Direct projectile mana yield +{3}%.	直接穿透魔力收益提高 {3}%。
+rogue.desc.velocity	Launch speed {8} for both slingshots.	两种弹弓初速 {8}。
+rogue.desc.pierce	Piercing damage bonus {2}.|Explosion yield is unchanged.	穿透伤害加成 {2}。|爆炸收益不受此加成。
+rogue.desc.precision	Piercing mana bonus {3}.	穿透魔力加成 {3}。
 rogue.desc.radius	Unlock heavy explosive ammo.|Blast radius +{7} tiles.	提前解锁重型爆弹。|爆炸半径增加 {7} 格。
-rogue.desc.blast_yield	Unlock heavy explosive ammo.|All explosion resource yields +{4}%.	提前解锁重型爆弹。|爆炸各资源收益提高 {4}%。
+rogue.desc.blast_yield	Unlock heavy explosive ammo.|All explosion yields {4}.	提前解锁重型爆弹。|爆炸各项收益 {4}。
 rogue.desc.economy	Both slingshots cost {5} less mana.|Minimum skill cost: 5 mana.	两种弹弓的魔力费用减少 {5}。|费用最低保留 5 魔力。
-rogue.desc.remedy	Pure healing tiles: +{0} HP per tile.|T2/T3 also affect mixed healing tiles.	纯治疗方块每格额外恢复 {0} 生命。|T2/T3 扩展至含治疗的复合方块。
+rogue.desc.remedy	Pure healing tiles: +{0} HP each.|Mixed healing tiles: +{11} HP each.	纯治疗方块每格额外恢复 {0} 生命。|复合治疗方块每格额外恢复 {11} 生命。
 rogue.desc.regeneration	At the end of your turn: heal {1} HP.	自己的回合结束时恢复 {1} 生命。
 rogue.desc.rest	After a victory: restore {2} HP.|Healing cannot exceed your HP cap.	战斗胜利后恢复 {2} 生命。|不会超过生命上限。
-rogue.desc.channel	Pure mana tiles: +{0} mana per tile.|T2/T3 also affect mixed mana tiles.	纯魔力方块每格额外获得 {0} 魔力。|T2/T3 扩展至含魔力的复合方块。
+rogue.desc.channel	Pure mana tiles: +{0} mana each.|Mixed mana tiles: +{11} mana each.	纯魔力方块每格额外获得 {0} 魔力。|复合魔力方块每格额外获得 {11} 魔力。
 rogue.desc.flow	At the end of your turn: gain {1} mana.	自己的回合结束时获得 {1} 魔力。
 rogue.desc.reservoir	Mana cap +{6}.|Starting mana remains 40.	魔力上限增加 {6}。|开战魔力仍为 40。
 rogue.desc.ballistics	Widen both aiming limits by {0} degrees.	瞄准角度上下边界各扩展 {0} 度。
@@ -522,51 +503,66 @@ rogue.event.gamble.pay	Pay 30 gold: 50% chance of a T2 skill	支付30金币：50
 rogue.event.gamble.leave	Leave	离开
 rogue.chapter_boss	Chapter boss	章节首领
 rogue.auto.hints	Auto: hints paused	自动：提示暂停
-rogue.mirror	Mirror Slingshot	镜影弹弓手
-rogue.threat.mirror	Threat: your own build	威胁：你自己的构筑
-rogue.enemy.build	Enemy build: {0}	敌方构筑：{0}
-rogue.enemy.mirror	Enemy build mirrors your disc	敌方构筑复制你的技能盘
+rogue.renegade	Renegade Slingshot	荒原弹弓手
 rogue.modifier.enemy_mana	Enemy starts with 40 mana	敌方开局获得 40 魔力
 rogue.modifier.no_potions	Potions disabled this fight	本场禁用战斗药水
 rogue.potion.locked	Potions disabled this fight	本场禁用战斗药水
 rogue.reward.title	Choose one reward	选择一项奖励
-rogue.reward.help	Pick one offer; also gain a random T1 of your route.|Elite and boss contracts include a T2 offer.	选择一项；另获得一张本路线随机 T1。|精英与首领悬赏含一张 T2。
 rogue.reward.skip	Skip · +20 gold	放弃 · +20 金币
-rogue.contract.swift	Contract: win within 8 rounds · +30 gold	合同：8 回合内获胜 · +30 金币
-rogue.contract.unscathed	Contract: finish above 50% HP · +30 gold	合同：结束时生命高于 50% · +30 金币
+rogue.contract.swift	Win within 8 rounds · +30 gold	合同：8 回合内获胜 · +30 金币
+rogue.contract.unscathed	Finish above 50% HP · +30 gold	合同：结束时生命高于 50% · +30 金币
 rogue.contract.done	Contract complete · +{0} gold	合同完成 · +{0} 金币
 rogue.contract.failed	Contract not met	合同未完成
 rogue.hp	HP {0}/{1}	生命 {0}/{1}
 rogue.gold	Gold {0}	金币 {0}
 rogue.run_detail	Heat {0} · Seed {1}	升阶 {0} · 种子 {1}
-rogue.seed.choose	Choose your opening build	选择起始路线
-rogue.seed.select	Choose this route	选择此路线
 rogue.reward.take	Take reward	领取奖励
 rogue.fight	Accept bounty	接下悬赏
-rogue.room.used	Room visit used. Choose a bounty to continue.	本场的房间访问机会已用，选择悬赏继续。
 rogue.group.solid	Solid shot	实弹
-rogue.group.blast	Explosive shot	爆破
+rogue.group.blast	Blast	爆破
 rogue.group.healing	Healing	恢复
 rogue.group.mana	Mana	魔力
-rogue.disc.title	Skill disc	技能盘
-rogue.disc.capacity	{0}/{1} occupied	已放置 {0}/{1}
-rogue.disc.inspect	Inspect skills	查看技能
-rogue.forge.title	Forge	铸造
-rogue.fusion.preview	This action triggers a fusion.	此操作将触发合成。
-rogue.pending.title	Skills to place · {0}	待放技能 · {0}
-rogue.pending.help	Select a skill above, then choose an empty cell. To overwrite a skill, select its cell and press Replace.	先选待放技能，再点空格。要覆盖已有技能，先选中该格，再点「替换」。
-rogue.replace.target	Skill to replace	即将被替换的技能
-rogue.inspect.help	Hover over a placed skill or select it to read its effect.	将鼠标移到技能上，或选中技能即可查看效果。
-rogue.moves.free	Free rearrangements remaining: {0}	剩余免费整理 {0} 次
-rogue.moves.paid	Next rearrangement costs {0} gold.	下次整理花费 {0} 金币。
-rogue.moves.locked	Rearrange at the forge or with a free action.	前往铸造，或使用免费整理机会来调整技能。
-rogue.moves.help	Select a skill, then choose where to move or swap it.	选中技能后，点另一格移动或交换。
 rogue.shop.title	Shop	商店
 rogue.shop.potions	Battle potions	战斗药水
 rogue.shop.stock	Owned: {0}	已持有 {0}
-rogue.route.boss_help	Visit the shop once before the boss. You can also visit the forge or event.	首领战前可进一次商店买药，另外还可选择铸造或事件。
-rogue.route.boss_shop_available	The pre-boss shop is still open for supplies.	开战前仍可进入商店补充药水。
-rogue.route.boss_shop_visited	Shop visit used. You can still visit the forge or event.	已访问战前商店，仍可选择铸造或事件。
 debug.help.win	Battle\twin ends the active battle in your favor	战斗\twin 直接赢得当前战斗
 debug.help.command_history	Commands\tUp and Down browse command history	命令\t↑ / ↓ 浏览历史命令
 debug.win.live_battle	win requires an active battle.	win 只能在进行中的战斗里使用。
+rogue.build.inspect	View build	查看构筑
+rogue.back	Back to bounties	返回悬赏
+rogue.evolution.solid	Shattershot	裂震实弹
+rogue.evolution.blast	Overcharge	过载爆弹
+rogue.evolution.solid.effect	Solid shots burst at every pierced tile, clearing its neighbors.	实弹每穿透一格就震碎上下左右的相邻方块。
+rogue.evolution.blast.effect	Heavy explosive ammo unlocks. Its blast radius and all yields increase.	解锁重型爆弹，爆炸半径与各项收益提高。
+rogue.evolution.take	Activate evolution	激活质变
+rogue.upgrade.acquired	Acquired · {0}	已获得 · {0}
+rogue.exit.title	Leave the Bounty Trail?	离开悬赏之路？
+rogue.exit.saved	Your progress is saved. Choose Continue from hero selection to pick up this run.	当前进度会保存。回到选角后，可点「继续」回到这局。
+rogue.exit.battle	This fight will restart from the last bounty checkpoint when you continue.	本场战斗进度会丢失。继续挑战时，将从开战前的悬赏记录恢复。
+rogue.exit.finished	Return to hero selection to choose what to play next.	回到选角后，可以选择下一局的玩法。
+rogue.exit.stay	Stay here	留在这里
+rogue.build.title	Your build	当前构筑
+rogue.build.owned	Active upgrades	已生效的强化
+rogue.build.empty	You have no upgrades in this group yet.	尚未获得这类强化。
+rogue.build.solid_legend	Piercing path and adjacent burst tiles	穿透路线与震碎范围
+rogue.build.blast_legend	Inner ring: base blast · Outer ring: evolved blast	内圈为基础爆炸范围，外圈为质变后的范围
+rogue.build.healing	Recover more health from tile matches, between turns or after battles.	从方块消除、回合结算或战后恢复中获得更多生命。
+rogue.build.mana	Gain mana faster or raise its cap to cast more often.	提高回魔效率或魔力上限，更频繁地施放技能。
+rogue.build.neutral	Improve gold, recovery or resource caps across both routes.	无论走哪条路线，都能增加赏金、提高资源上限或改善战后恢复。
+rogue.build.cross	Mix upgrades from two routes to unlock combined effects.	在两条路线同时积累强化，可获得结合两者的效果。
+rogue.build.cross.solid_blast	Solid shot + Blast	实弹＋爆破
+rogue.build.cross.blast_healing	Blast + Healing	爆破＋恢复
+rogue.build.cross.solid_mana	Solid shot + Mana	实弹＋魔力
+rogue.build.cross.healing_mana	Healing + Mana	恢复＋魔力
+rogue.perk.upgrade	{0} · T{1} → T{2}	{0} · T{1} → T{2}
+rogue.effect.change	{0} → {1}	{0} → {1}
+rogue.intel.final	Starting HP {0}|Mana cap {1}	初始生命 {0}|魔力上限 {1}
+rogue.build.stats.solid	Light slingshot piercing · Damage {0}% · Mana {1}%	轻弓穿透总收益 · 伤害 {0}% · 魔力 {1}%
+rogue.build.stats.blast	Heavy blast · Radius {0} · Damage {1}% · Healing {2}% · Mana {3}%	重型爆弹总效果 · 半径 {0} 格 · 伤害 {1}% · 治疗 {2}% · 魔力 {3}%
+rogue.build.stats.blast_locked	Heavy explosive ammo unlocks on awakening or with a blast upgrade.	重型爆弹可通过觉醒或指定的爆破强化解锁。
+rogue.build.stats.healing	Turn-end healing before caps: {0} HP · Max HP {1}	回合结束治疗合计 {0} · 生命上限 {1}
+rogue.build.stats.mana	Turn-end mana before caps: {0} · Mana cap {1}	回合结束回魔合计 {0} · 魔力上限 {1}
+rogue.room.shop	Buy upgrades and battle potions.	购买强化和战斗药水。
+rogue.room.event_title	Event	事件
+rogue.room.event	Discover a roadside encounter.	探索一场路边奇遇。
+rogue.room.unavailable	Unavailable this round	本场不可访问

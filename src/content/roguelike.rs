@@ -1,17 +1,31 @@
-//! Skill-disc campaign rules. Combat state lives in Construction and its snapshots.
+//! Bounty campaign rules. Combat state lives in Construction and its snapshots.
 use super::*;
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Construction {
-    pub perks: [Option<Perk>; CELLS],
+    pub perks: [Option<Perk>; PERK_CAPACITY],
+    pub evolutions: u8,
     pub health: i32,
     pub mana: i32,
     pub health_percent: Option<u8>,
     pub mana_percent: Option<u8>,
 }
+impl Default for Construction {
+    fn default() -> Self {
+        Self::from_perks([None; PERK_CAPACITY], None, None)
+    }
+}
 impl Construction {
+    pub fn keys(&self) -> u8 {
+        self.evolutions | keystones(&self.perks)
+    }
+
     pub fn json(self) -> String {
-        let perks = self
+        let length = self
             .perks
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(LEGACY_CELLS, |i| (i + 1).max(LEGACY_CELLS));
+        let perks = self.perks[..length]
             .iter()
             .map(|p| {
                 p.map(|p| format!("{{\"kind\":\"{:?}\",\"tier\":{}}}", p.kind, p.tier))
@@ -19,14 +33,18 @@ impl Construction {
             })
             .collect::<Vec<_>>()
             .join(",");
-        format!("{{\"perks\":[{perks}],\"health\":{},\"mana\":{},\"health_percent\":{},\"mana_percent\":{}}}",self.health,self.mana,self.health_percent.map(|v|v.to_string()).unwrap_or_else(||"null".into()),self.mana_percent.map(|v|v.to_string()).unwrap_or_else(||"null".into()))
+        format!("{{\"perks\":[{perks}],\"evolutions\":{},\"health\":{},\"mana\":{},\"health_percent\":{},\"mana_percent\":{}}}",self.evolutions,self.health,self.mana,self.health_percent.map(|v|v.to_string()).unwrap_or_else(||"null".into()),self.mana_percent.map(|v|v.to_string()).unwrap_or_else(||"null".into()))
     }
 }
 
 pub const CHAPTER_SIZE: usize = 6;
+const FINAL_BOSS_HEALTH_PERCENT: u8 = 173;
 pub const ENCOUNTERS: usize = CHAPTER_SIZE * 3;
-pub const SIDE: usize = 4;
-pub const CELLS: usize = SIDE * SIDE;
+const LEGACY_CELLS: usize = 16;
+const LEGACY_PENDING_LIMIT: usize = 5;
+pub const PERK_CAPACITY: usize = LEGACY_CELLS + LEGACY_PENDING_LIMIT + Kind::ALL.len();
+pub const EVOLUTION_REQUIREMENT: u8 = 4;
+pub const SHOP_PERK_PRICE: i32 = 35;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tree {
     Solid,
@@ -254,7 +272,7 @@ impl Perk {
         [1, 4, 13][self.tier.clamp(1, 3) as usize - 1]
     }
 }
-pub fn power(perks: &[Option<Perk>; CELLS], kind: Kind) -> i32 {
+pub fn power(perks: &[Option<Perk>; PERK_CAPACITY], kind: Kind) -> i32 {
     perks
         .iter()
         .flatten()
@@ -262,11 +280,24 @@ pub fn power(perks: &[Option<Perk>; CELLS], kind: Kind) -> i32 {
         .map(|p| p.power())
         .sum()
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PerkStrength {
+    pub total: i32,
+    pub mixed: i32,
+}
+impl PerkStrength {
+    fn add(&mut self, perk: Perk) {
+        self.total += perk.power();
+        if perk.tier >= 2 {
+            self.mixed += perk.power();
+        }
+    }
+}
 pub const KEY_SOLID: u8 = 1;
 pub const KEY_BLAST: u8 = 2;
 pub const KEY_HEALING: u8 = 4;
 pub const KEY_MANA: u8 = 8;
-pub fn keystones(perks: &[Option<Perk>; CELLS]) -> u8 {
+pub fn keystones(perks: &[Option<Perk>; PERK_CAPACITY]) -> u8 {
     perks
         .iter()
         .flatten()
@@ -283,12 +314,13 @@ pub fn keystones(perks: &[Option<Perk>; CELLS]) -> u8 {
 }
 impl Construction {
     pub fn from_perks(
-        perks: [Option<Perk>; CELLS],
+        perks: [Option<Perk>; PERK_CAPACITY],
         health_percent: Option<u8>,
         mana_percent: Option<u8>,
     ) -> Self {
         Self {
             perks,
+            evolutions: 0,
             health: (power(&perks, Kind::Vitality) + power(&perks, Kind::Resolve)) * 25,
             mana: (power(&perks, Kind::Reservoir) + power(&perks, Kind::Focus)) * 15,
             health_percent,
@@ -296,20 +328,54 @@ impl Construction {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Fusion {
-    pub cells: Vec<usize>,
-    pub offers: [Perk; 3],
-    pub reroll: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Evolution {
+    Solid,
+    Blast,
+}
+impl Evolution {
+    pub const ALL: [Self; 2] = [Self::Solid, Self::Blast];
+
+    pub fn tree(self) -> Tree {
+        match self {
+            Self::Solid => Tree::Solid,
+            Self::Blast => Tree::Blast,
+        }
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Self::Solid => 0,
+            Self::Blast => 1,
+        }
+    }
+
+    fn bit(self) -> u8 {
+        match self {
+            Self::Solid => KEY_SOLID,
+            Self::Blast => KEY_BLAST,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offer {
+    Perk(Perk),
+    Evolution(Evolution),
+}
+impl Offer {
+    pub fn group(self) -> Group {
+        match self {
+            Self::Perk(p) => p.kind.group(),
+            Self::Evolution(e) => e.tree().into(),
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    Seed,
-    Arrange,
+    Build,
     Reward,
     Route,
     Shop,
-    Forge,
     Event,
     Battle,
     Victory,
@@ -359,6 +425,12 @@ const STAGE_HEALTH: [u8; ENCOUNTERS] = [
 const STAGE_MANA: [u8; ENCOUNTERS] = [
     18, 27, 36, 48, 60, 78, 57, 64, 71, 79, 86, 100, 83, 95, 105, 115, 129, 176,
 ];
+impl Bounty {
+    pub fn is_final_boss(self) -> bool {
+        self.kind == BountyKind::Boss && self.hero == SLINGSHOT_USER
+    }
+}
+
 fn elite_hero(chapter: usize) -> usize {
     [3, 4, 5][chapter.min(2)]
 }
@@ -417,12 +489,10 @@ fn enemy_perks(hero: usize, kind: BountyKind) -> [Option<Perk>; 3] {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub phase: Phase,
-    pub board: [Option<Perk>; CELLS],
-    pub tray: Vec<Perk>,
-    pub selected: Option<usize>,
-    pub fusion: Option<Fusion>,
-    pub pending_fusion: Option<Perk>,
-    pub rewards: Option<[Perk; 3]>,
+    pub perks: [Option<Perk>; PERK_CAPACITY],
+    pub rewards: Vec<Offer>,
+    evolutions: u8,
+    progress: [u8; 2],
     pub contract_result: Option<(Contract, bool)>,
     pub wins: usize,
     pub gold: i32,
@@ -440,9 +510,6 @@ pub struct Run {
     pub heat: u8,
     pub room_used: bool,
     shop_visited: bool,
-    pub free_moves: usize,
-    pub paid_moves: usize,
-    pub route: Tree,
     state: u64,
 }
 impl Run {
@@ -451,14 +518,12 @@ impl Run {
         Self::with_heat(seed, hp, 0)
     }
     pub fn with_heat(seed: u64, hp: i32, heat: u8) -> Self {
-        Self {
-            phase: Phase::Seed,
-            board: [None; CELLS],
-            tray: vec![],
-            selected: None,
-            fusion: None,
-            pending_fusion: None,
-            rewards: None,
+        let mut run = Self {
+            phase: Phase::Route,
+            perks: [None; PERK_CAPACITY],
+            rewards: vec![],
+            evolutions: 0,
+            progress: [0; 2],
             contract_result: None,
             wins: 0,
             gold: 45,
@@ -476,17 +541,13 @@ impl Run {
             heat,
             room_used: false,
             shop_visited: false,
-            free_moves: 0,
-            paid_moves: 0,
-            route: Tree::Solid,
             state: seed.max(1),
-        }
+        };
+        run.next_route();
+        run
     }
     fn roll(&mut self, n: usize) -> usize {
-        self.state ^= self.state << 13;
-        self.state ^= self.state >> 7;
-        self.state ^= self.state << 17;
-        (self.state % n as u64) as usize
+        roll_from(&mut self.state, n)
     }
     pub fn battle_seed(&self) -> u64 {
         // Mix adjacent run seeds and encounter numbers without consuming reward RNG.
@@ -497,28 +558,92 @@ impl Run {
         seed = (seed ^ (seed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         seed ^ (seed >> 31)
     }
-    fn perk(&mut self, tree: Tree) -> Perk {
-        self.perk_in_group(Group::from(tree))
+    pub fn rank(&self, kind: Kind) -> u8 {
+        perk_rank(&self.perks, kind)
     }
-    fn perk_in_group(&mut self, group: Group) -> Perk {
+
+    pub fn perk_strength(&self, kind: Kind) -> PerkStrength {
+        self.strength_after(kind, None)
+    }
+
+    pub fn preview_perk(&self, perk: Perk) -> PerkStrength {
+        self.strength_after(perk.kind, Some(perk))
+    }
+
+    fn strength_after(&self, kind: Kind, replacement: Option<Perk>) -> PerkStrength {
+        let mut perks = self.perks;
+        if let Some(perk) = replacement {
+            equip_perk(&mut perks, perk);
+        }
+        let mut strength = PerkStrength::default();
+        for &perk in perks.iter().flatten().filter(|p| p.kind == kind) {
+            strength.add(perk);
+        }
+        strength
+    }
+
+    fn draft_perk(&mut self, group: Group, excluded: &[Kind], min_rank: u8) -> Option<Perk> {
+        let blast_unlocked = self.rank(Kind::Radius) > 0
+            || self.rank(Kind::BlastYield) > 0
+            || self.evolved(Evolution::Blast);
         let kinds: Vec<_> = Kind::ALL
             .into_iter()
-            .filter(|k| k.group() == group)
+            .filter(|&kind| {
+                kind.group() == group
+                    && !excluded.contains(&kind)
+                    && self.rank(kind) < 2
+                    && (kind != Kind::Fuse || blast_unlocked)
+            })
             .collect();
-        Perk {
-            kind: kinds[self.roll(kinds.len())],
-            tier: 1,
+        if kinds.is_empty() {
+            return None;
+        }
+        let kind = kinds[self.roll(kinds.len())];
+        Some(Perk {
+            kind,
+            tier: (self.rank(kind) + 1).max(min_rank),
+        })
+    }
+
+    fn draft(&mut self, groups: &[Group], excluded: &[Kind], min_rank: u8) -> Option<Perk> {
+        groups
+            .iter()
+            .find_map(|&group| self.draft_perk(group, excluded, min_rank))
+    }
+
+    fn equip(&mut self, perk: Perk) {
+        equip_perk(&mut self.perks, perk);
+    }
+
+    fn acquire(&mut self, perk: Perk) {
+        self.equip(perk);
+        for evolution in Evolution::ALL {
+            if Group::from(evolution.tree()) == perk.kind.group() {
+                let progress = &mut self.progress[evolution.index()];
+                *progress = (*progress + 1).min(EVOLUTION_REQUIREMENT);
+            }
         }
     }
+
+    pub fn evolution_progress(&self, evolution: Evolution) -> u8 {
+        self.progress[evolution.index()]
+    }
+
+    pub fn evolved(&self, evolution: Evolution) -> bool {
+        self.evolutions & evolution.bit() != 0
+    }
+    fn evolution_ready(&self, evolution: Evolution) -> bool {
+        !self.evolved(evolution) && self.evolution_progress(evolution) >= EVOLUTION_REQUIREMENT
+    }
     fn tree_power(&self, tree: Tree) -> i32 {
-        self.board
+        self.perks
             .iter()
             .flatten()
             .filter(|p| p.kind.group() == Group::from(tree))
             .map(|p| p.power())
             .sum()
     }
-    fn cross(&mut self) -> Option<Perk> {
+    fn cross(&mut self, excluded: &[Kind]) -> Option<Perk> {
         let candidates = [
             (Kind::ArmorPierce, Tree::Solid, Tree::Blast),
             (Kind::Kindle, Tree::Blast, Tree::Healing),
@@ -527,268 +652,37 @@ impl Run {
         ];
         let available: Vec<_> = candidates
             .into_iter()
-            .filter(|(_, a, b)| self.tree_power(*a) >= 3 && self.tree_power(*b) >= 3)
+            .filter(|&(kind, a, b)| {
+                !excluded.contains(&kind)
+                    && self.rank(kind) < 2
+                    && self.tree_power(a) >= 3
+                    && self.tree_power(b) >= 3
+            })
             .collect();
         if available.is_empty() {
             None
         } else {
+            let kind = available[self.roll(available.len())].0;
             Some(Perk {
-                kind: available[self.roll(available.len())].0,
-                tier: 1,
+                kind,
+                tier: self.rank(kind) + 1,
             })
         }
     }
-    fn neutral(&mut self) -> Perk {
-        self.perk_in_group(Group::Neutral)
-    }
-    pub fn seed(&mut self, tree: Tree) {
-        self.route = tree;
-        let (first, second) = if tree == Tree::Solid {
-            (Kind::Pierce, Kind::Ballistics)
-        } else {
-            (Kind::Radius, Kind::Economy)
-        };
-        self.tray = [first, second, Kind::Remedy, Kind::Channel]
-            .into_iter()
-            .map(|kind| Perk { kind, tier: 1 })
-            .collect();
-        self.phase = Phase::Arrange;
-    }
-    pub fn place(&mut self, cell: usize) -> bool {
-        if cell >= CELLS
-            || self.board[cell].is_some()
-            || self.fusion.is_some()
-            || self.tray.is_empty()
+    pub fn firepower_focus(&self) -> Tree {
+        match self
+            .tree_power(Tree::Solid)
+            .cmp(&self.tree_power(Tree::Blast))
         {
-            return false;
-        }
-        self.board[cell] = Some(self.tray.remove(0));
-        self.check_fusion(cell);
-        true
-    }
-    pub fn replace(&mut self, cell: usize) -> bool {
-        if cell >= CELLS || self.fusion.is_some() || self.tray.is_empty() {
-            return false;
-        }
-        self.board[cell] = Some(self.tray.remove(0));
-        self.check_fusion(cell);
-        true
-    }
-    fn line_group(&self, line: &[usize], tier: u8) -> Option<Group> {
-        let mut group = None;
-        for &cell in line {
-            let perk = self.board[cell]?;
-            if perk.tier != tier {
-                return None;
-            }
-            let next = perk.kind.group();
-            if next == Group::Neutral {
-                continue;
-            }
-            match group {
-                None => group = Some(next),
-                Some(current) if current == next => {}
-                _ => return None,
-            }
-        }
-        match group {
-            Some(Group::Cross(_)) => None,
-            Some(group) => Some(group),
-            None => Some(Group::Neutral),
+            std::cmp::Ordering::Greater => Tree::Solid,
+            std::cmp::Ordering::Less => Tree::Blast,
+            std::cmp::Ordering::Equal if self.wins % 2 == 0 => Tree::Solid,
+            std::cmp::Ordering::Equal => Tree::Blast,
         }
     }
-    fn compatible(&self, a: Group, b: Group) -> bool {
-        a == b || a == Group::Neutral || b == Group::Neutral
-    }
-    pub fn check_fusion(&mut self, cell: usize) {
-        let Some(perk) = self.board[cell] else {
-            return;
-        };
-        if perk.tier >= 3 {
-            return;
-        }
-        let placed = perk.kind.group();
-        let mut candidates = vec![];
-        for step in [1, SIDE] {
-            let mut line = vec![cell];
-            for direction in [-1isize, 1] {
-                let mut at = cell;
-                loop {
-                    let next = at as isize + direction * step as isize;
-                    if next < 0 || next >= CELLS as isize {
-                        break;
-                    }
-                    let next = next as usize;
-                    if step == 1 && next / SIDE != at / SIDE {
-                        break;
-                    }
-                    if !self.board[next].is_some_and(|p| {
-                        p.tier == perk.tier && self.compatible(p.kind.group(), placed)
-                    }) {
-                        break;
-                    }
-                    line.push(next);
-                    at = next;
-                }
-            }
-            if line.len() >= 3 {
-                if let Some(group) = self.line_group(&line, perk.tier) {
-                    candidates.push((group, line));
-                }
-            }
-        }
-        if candidates.is_empty() {
-            return;
-        }
-        let target = if placed == Group::Neutral || matches!(placed, Group::Cross(_)) {
-            candidates
-                .iter()
-                .max_by_key(|(_, line)| line.len())
-                .map(|(group, _)| *group)
-                .unwrap()
-        } else {
-            placed
-        };
-        let mut cells: Vec<_> = candidates
-            .into_iter()
-            .filter(|(group, _)| *group == target)
-            .flat_map(|(_, line)| line)
-            .collect();
-        cells.sort_unstable();
-        cells.dedup();
-        if cells.len() < 3 {
-            return;
-        }
-        // The majority ingredient always remains an available continuation.
-        let major = Kind::ALL
-            .into_iter()
-            .filter(|k| k.group() == target)
-            .max_by_key(|k| {
-                cells
-                    .iter()
-                    .filter(|&&i| self.board[i].unwrap().kind == *k)
-                    .count()
-            })
-            .unwrap();
-        let mut kinds: Vec<_> = Kind::ALL
-            .into_iter()
-            .filter(|k| k.group() == target)
-            .collect();
-        kinds.retain(|k| *k != major);
-        let rotation = self.roll(kinds.len());
-        kinds.rotate_left(rotation);
-        self.fusion = Some(Fusion {
-            reroll: cells.len() >= 4,
-            cells,
-            offers: [
-                Perk {
-                    kind: major,
-                    tier: perk.tier + 1,
-                },
-                Perk {
-                    kind: kinds[0],
-                    tier: perk.tier + 1,
-                },
-                Perk {
-                    kind: kinds[1],
-                    tier: perk.tier + 1,
-                },
-            ],
-        });
-    }
-    pub fn reroll(&mut self) {
-        if let Some(f) = &mut self.fusion {
-            if f.reroll {
-                let group = f.offers[0].kind.group();
-                let missing = Kind::ALL
-                    .into_iter()
-                    .find(|k| k.group() == group && !f.offers.iter().any(|p| p.kind == *k))
-                    .unwrap();
-                f.offers[2].kind = missing;
-                f.reroll = false;
-            }
-        }
-    }
-    pub fn fuse(&mut self, choice: usize) {
-        if choice >= 3 {
-            return;
-        }
-        let Some(f) = self.fusion.take() else {
-            return;
-        };
-        for &cell in &f.cells {
-            self.board[cell] = None;
-        }
-        self.pending_fusion = Some(f.offers[choice]);
-        if f.cells.len() >= 5 {
-            self.free_moves += 1;
-        }
-        self.selected = None;
-    }
-    /// Place the chosen fusion result anywhere on an empty cell.
-    pub fn place_fusion(&mut self, cell: usize) -> bool {
-        if cell >= CELLS || self.pending_fusion.is_none() || self.board[cell].is_some() {
-            return false;
-        }
-        let perk = self.pending_fusion.take().unwrap();
-        self.board[cell] = Some(perk);
-        self.selected = None;
-        self.check_fusion(cell);
-        true
-    }
-    pub fn swap(&mut self, a: usize, b: usize) -> bool {
-        if a >= CELLS || b >= CELLS || a == b || self.fusion.is_some() || self.board[a].is_none() {
-            return false;
-        }
-        let cost = self.move_cost();
-        if self.free_moves == 0 && (self.phase != Phase::Forge || self.gold < cost) {
-            return false;
-        }
-        if self.free_moves > 0 {
-            self.free_moves -= 1;
-        } else {
-            self.gold -= cost;
-            self.paid_moves += 1;
-        }
-        self.board.swap(a, b);
-        self.selected = None;
-        self.check_fusion(b);
-        if self.fusion.is_none() {
-            self.check_fusion(a);
-        }
-        true
-    }
-    pub fn move_cost(&self) -> i32 {
-        10 + 10 * self.paid_moves as i32
-    }
-    pub fn discard(&mut self) -> bool {
-        if self.fusion.is_some() {
-            return false;
-        }
-        if let Some(i) = self.selected.take() {
-            if self.board[i].is_some()
-                && (self.free_moves > 0
-                    || self.phase == Phase::Forge && self.gold >= self.move_cost())
-            {
-                if self.free_moves > 0 {
-                    self.free_moves -= 1;
-                } else {
-                    self.gold -= self.move_cost();
-                    self.paid_moves += 1;
-                }
-                self.board[i] = None;
-                return true;
-            }
-        }
-        false
-    }
+
     pub fn next_route(&mut self) {
-        if self.wins >= ENCOUNTERS
-            || !self.tray.is_empty()
-            || self.fusion.is_some()
-            || self.pending_fusion.is_some()
-            || self.rewards.is_some()
-        {
+        if self.wins >= ENCOUNTERS || !self.rewards.is_empty() {
             return;
         }
         self.phase = Phase::Route;
@@ -809,7 +703,7 @@ impl Run {
             let heroes = [6, 4, 5, 2, 1, 3];
             for i in 0..3 {
                 let tree = if i == 0 {
-                    self.route
+                    self.firepower_focus()
                 } else if i == 1 {
                     Tree::Healing
                 } else {
@@ -854,7 +748,7 @@ impl Run {
         };
         let (health, mana) = if final_boss {
             (
-                130u8.saturating_add(self.heat.saturating_mul(5)),
+                FINAL_BOSS_HEALTH_PERCENT.saturating_add(self.heat.saturating_mul(5)),
                 110u8.saturating_add(self.heat.saturating_mul(4)),
             )
         } else if kind == BountyKind::Elite {
@@ -887,7 +781,7 @@ impl Run {
             health,
             mana,
             gold,
-            tree: self.route,
+            tree: self.firepower_focus(),
             hidden: false,
             kind,
             modifier,
@@ -911,38 +805,33 @@ impl Run {
         }
         self.phase = Phase::Shop;
         self.shop_rerolls = 0;
-        self.shop.clear();
-        for tree in [self.route, Tree::Healing, Tree::Mana] {
-            let p = self.perk(tree);
-            self.shop.push(Some(p));
-        }
+        self.stock_shop();
+    }
+    pub fn can_reroll_shop(&self) -> bool {
+        self.phase == Phase::Shop && self.shop_rerolls == 0 && self.gold >= 10
     }
     pub fn reroll_shop(&mut self) -> bool {
-        if self.phase != Phase::Shop || self.gold < 10 {
+        if !self.can_reroll_shop() {
             return false;
         }
         self.gold -= 10;
-        self.shop.clear();
-        for tree in [self.route, Tree::Healing, Tree::Mana] {
-            let p = self.perk(tree);
-            self.shop.push(Some(p));
-        }
         self.shop_rerolls += 1;
+        self.stock_shop();
         true
     }
-    pub fn open_forge(&mut self) {
-        if self.room_used {
-            return;
-        }
-        self.room_used = true;
-        self.phase = Phase::Forge;
-        self.free_moves += 1;
-        self.paid_moves = 0;
-    }
-    fn perk_tier(&mut self, group: Group, tier: u8) -> Perk {
-        let mut perk = self.perk_in_group(group);
-        perk.tier = tier;
-        perk
+    fn stock_shop(&mut self) {
+        let focus = self.firepower_focus();
+        let other = if focus == Tree::Solid {
+            Group::Blast
+        } else {
+            Group::Solid
+        };
+        let mut stock = vec![
+            self.draft_perk(focus.into(), &[], 1),
+            self.draft_perk(other, &[], 1),
+        ];
+        stock.push(self.draft(&[Group::Healing, Group::Mana, Group::Neutral], &[], 1));
+        self.shop = stock;
     }
     pub fn open_event(&mut self) -> bool {
         if self.phase != Phase::Route || self.room_used {
@@ -967,67 +856,69 @@ impl Run {
             _ => true,
         }
     }
-    pub fn event_choice(&mut self, i: usize) -> bool {
-        if self.phase != Phase::Event {
-            return false;
+    pub fn event_choice(&mut self, i: usize) -> Option<Option<Perk>> {
+        if self.phase != Phase::Event || i >= 2 {
+            return None;
         }
-        let Some(kind) = self.event else {
-            return false;
-        };
-        match (kind, i) {
+        let kind = self.event?;
+        let perk = match (kind, i) {
             (EventKind::Rest, 0) => {
                 self.hp = (self.hp + (self.hp_cap * 30 / 100).max(1)).min(self.hp_cap);
+                None
             }
             (EventKind::Rest, _) => {
                 self.hp_cap += 10;
                 self.hp += 10;
+                None
             }
             (EventKind::Shrine, 0) => {
                 let cost = (self.hp_cap * 15 / 100).max(1);
                 if self.hp <= cost {
-                    return false;
+                    return None;
                 }
+                let perk = self.draft(&[Group::Neutral, Group::Healing, Group::Mana], &[], 2)?;
                 self.hp -= cost;
-                let perk = self.perk_tier(Group::Neutral, 2);
-                self.tray.push(perk);
+                Some(perk)
             }
             (EventKind::Gamble, 0) => {
                 if self.gold < 30 {
-                    return false;
+                    return None;
                 }
                 self.gold -= 30;
                 if self.roll(100) < 50 {
-                    let perk = self.perk_tier(Group::Neutral, 2);
-                    self.tray.push(perk);
+                    self.draft(&[Group::Neutral, Group::Healing, Group::Mana], &[], 2)
+                } else {
+                    None
                 }
             }
-            _ => {}
+            _ => None,
+        };
+        if let Some(perk) = perk {
+            self.acquire(perk);
         }
         self.event = None;
-        self.phase = if self.tray.is_empty() {
-            Phase::Route
-        } else {
-            Phase::Arrange
-        };
-        true
+        self.next_route();
+        Some(perk)
     }
-    pub fn buy(&mut self, i: usize) -> bool {
-        if self.phase != Phase::Shop || i >= self.shop.len() || self.gold < 25 {
-            return false;
+    pub fn buy(&mut self, i: usize) -> Option<Perk> {
+        if self.phase != Phase::Shop || self.gold < SHOP_PERK_PRICE {
+            return None;
         }
-        let Some(p) = self.shop[i].take() else {
-            return false;
-        };
-        self.gold -= 25;
-        self.tray.push(p);
-        true
+        let perk = self.shop.get(i).copied().flatten()?;
+        if self.rank(perk.kind) >= perk.tier {
+            return None;
+        }
+        self.shop[i] = None;
+        self.gold -= SHOP_PERK_PRICE;
+        self.acquire(perk);
+        Some(perk)
     }
     pub fn buy_potion(&mut self, i: usize) -> bool {
-        if self.phase != Phase::Shop || i >= 3 || self.gold < 20 {
+        if self.phase != Phase::Shop || i >= 3 || self.gold < 20 || self.potions[i] == u8::MAX {
             return false;
         }
         self.gold -= 20;
-        self.potions[i] += 1;
+        self.potions[i] = self.potions[i].saturating_add(1);
         true
     }
     pub fn win(&mut self, hp: i32, cap: i32, round: u32) {
@@ -1038,7 +929,7 @@ impl Run {
             .map(|(c, _)| c.gold())
             .unwrap_or(0);
         self.wins += 1;
-        self.gold += b.gold + contract_bonus + power(&self.board, Kind::Fortune) * 3;
+        self.gold += b.gold + contract_bonus + power(&self.perks, Kind::Fortune) * 3;
         if self.wins % CHAPTER_SIZE == 0 && self.wins < ENCOUNTERS {
             self.gold += (self.gold / 10).min(20);
         }
@@ -1054,81 +945,216 @@ impl Run {
         self.hp_cap = cap;
         self.hp = (hp
             + cap * 15 / 100
-            + power(&self.board, Kind::Rest) * 12
-            + power(&self.board, Kind::Recovery) * 12)
+            + power(&self.perks, Kind::Rest) * 12
+            + power(&self.perks, Kind::Recovery) * 12)
             .min(cap);
         if self.wins % CHAPTER_SIZE == 0 && self.wins < ENCOUNTERS {
             self.hp = (self.hp + cap * 25 / 100).min(cap);
         }
-        self.selected = None;
         self.bounties.clear();
         self.shop.clear();
         self.room_used = false;
         self.shop_visited = false;
         if self.wins == ENCOUNTERS {
-            self.rewards = None;
+            self.rewards.clear();
             self.phase = Phase::Victory;
             return;
         }
-        let alternate = if self.wins % 2 == 0 {
-            Tree::Mana
-        } else {
-            Tree::Healing
-        };
-        let roll = self.roll(100);
-        let mut third = self.perk(alternate);
-        if roll < 15 {
-            if let Some(cross) = self.cross() {
-                third = cross;
-            }
-        } else if roll < 35 {
-            third = self.neutral();
-        }
-        let mut offers = [self.perk(b.tree), self.perk(self.route), third];
-        if b.kind != BountyKind::Normal {
-            offers[2].tier = 2;
-        }
+        self.rewards = self.draft_rewards(b.tree, b.kind != BountyKind::Normal);
         if self.wins % 2 == 0 {
-            self.potions[(self.wins / 2 - 1) % 3] += 1;
+            let slot = &mut self.potions[(self.wins / 2 - 1) % 3];
+            *slot = slot.saturating_add(1);
         }
-        self.rewards = Some(offers);
         self.phase = Phase::Reward;
     }
-    pub fn choose_reward(&mut self, i: usize) -> bool {
-        if self.phase != Phase::Reward || i >= 3 {
-            return false;
-        }
-        let Some(offers) = self.rewards.take() else {
-            return false;
+
+    fn draft_rewards(&mut self, bounty: Tree, elite: bool) -> Vec<Offer> {
+        let mut rewards = Vec::with_capacity(3);
+        let mut used = Vec::with_capacity(3);
+        let primary = if self.firepower_focus() == Tree::Blast {
+            Evolution::Blast
+        } else {
+            Evolution::Solid
         };
-        self.tray.push(offers[i]);
-        let bonus = self.perk(self.route);
-        self.tray.push(bonus);
-        self.selected = None;
-        self.phase = Phase::Arrange;
-        true
+        let other = if primary == Evolution::Solid {
+            Evolution::Blast
+        } else {
+            Evolution::Solid
+        };
+        for evolution in [primary, other] {
+            if self.evolution_ready(evolution) {
+                rewards.push(Offer::Evolution(evolution));
+            }
+        }
+        let support = if bounty == Tree::Mana || bounty != Tree::Healing && self.wins % 2 == 0 {
+            [Group::Mana, Group::Healing, Group::Neutral]
+        } else {
+            [Group::Healing, Group::Mana, Group::Neutral]
+        };
+        let primary_group = Group::from(primary.tree());
+        let other_group = Group::from(other.tree());
+        let choices = if rewards.is_empty() || self.evolved(primary) {
+            [primary_group, other_group]
+        } else {
+            [other_group, primary_group]
+        };
+        let rank = if elite { 2 } else { 1 };
+        // Keep one support slot even when both evolutions are available.
+        let firepower_slots = 2 - rewards.len();
+        for group in choices.into_iter().take(firepower_slots) {
+            if let Some(perk) = self.draft_perk(group, &used, 1) {
+                used.push(perk.kind);
+                rewards.push(Offer::Perk(perk));
+            }
+        }
+        let support_perk = if self.roll(100) < 20 {
+            self.cross(&used)
+        } else {
+            None
+        };
+        if let Some(mut perk) = support_perk.or_else(|| self.draft(&support, &used, rank)) {
+            perk.tier = perk.tier.max(rank);
+            used.push(perk.kind);
+            rewards.push(Offer::Perk(perk));
+        }
+        while rewards.len() < 3 {
+            let Some(perk) = self
+                .draft(
+                    &[
+                        bounty.into(),
+                        primary_group,
+                        other_group,
+                        support[0],
+                        support[1],
+                        support[2],
+                    ],
+                    &used,
+                    rank,
+                )
+                .or_else(|| self.cross(&used))
+            else {
+                break;
+            };
+            used.push(perk.kind);
+            rewards.push(Offer::Perk(perk));
+        }
+        rewards
+    }
+
+    pub fn choose_reward(&mut self, i: usize) -> Option<Offer> {
+        if self.phase != Phase::Reward {
+            return None;
+        }
+        let offer = *self.rewards.get(i)?;
+        match offer {
+            Offer::Perk(perk) => self.acquire(perk),
+            Offer::Evolution(evolution) if self.evolution_ready(evolution) => {
+                self.evolutions |= evolution.bit()
+            }
+            Offer::Evolution(_) => return None,
+        }
+        self.rewards.clear();
+        self.next_route();
+        Some(offer)
     }
     pub fn skip_reward(&mut self) -> bool {
         if self.phase != Phase::Reward {
             return false;
         }
-        self.rewards = None;
+        self.rewards.clear();
         self.gold += 20;
-        self.phase = Phase::Arrange;
+        self.next_route();
         true
     }
     pub fn construction(&self) -> Construction {
-        Construction::from_perks(self.board, None, None)
+        Construction {
+            evolutions: self.evolutions,
+            ..Construction::from_perks(self.perks, None, None)
+        }
     }
+    pub fn enemy_construction(&self, bounty: Bounty) -> Construction {
+        let mut perks = [None; PERK_CAPACITY];
+        let handicap = (Some(bounty.health), Some(bounty.mana));
+        if !bounty.is_final_boss() {
+            perks[..bounty.enemy_perks.len()].copy_from_slice(&bounty.enemy_perks);
+            return Construction::from_perks(perks, handicap.0, handicap.1);
+        }
+
+        // Separate the boss roll from both the interlude RNG and the live battle RNG.
+        let mut state = (self.battle_seed() ^ 0xb269_d628_759b_9a37).max(1);
+        let mut kinds = Kind::ALL;
+        for i in (1..kinds.len()).rev() {
+            let j = roll_from(&mut state, i + 1);
+            kinds.swap(i, j);
+        }
+        let player: Vec<_> = self.perks.iter().flatten().copied().collect();
+        let evolutions = match (self.evolutions & (KEY_SOLID | KEY_BLAST)).count_ones() {
+            0 => 0,
+            1 => Evolution::ALL[roll_from(&mut state, Evolution::ALL.len())].bit(),
+            _ => KEY_SOLID | KEY_BLAST,
+        };
+        for (i, perk) in player.iter().enumerate() {
+            perks[i] = Some(Perk {
+                kind: kinds[i % kinds.len()],
+                tier: perk.tier,
+            });
+        }
+
+        // Avoid an exact copy even when the random draw happens to match the player's kit.
+        let mut rolled: Vec<_> = perks
+            .iter()
+            .flatten()
+            .map(|p| (p.kind.index(), p.tier))
+            .collect();
+        let mut equipped: Vec<_> = player.iter().map(|p| (p.kind.index(), p.tier)).collect();
+        rolled.sort_unstable();
+        equipped.sort_unstable();
+        if let Some(first) = &mut perks[0] {
+            if evolutions == self.evolutions && rolled == equipped {
+                first.kind = kinds.get(player.len()).copied().unwrap_or(kinds[1]);
+            }
+        }
+        Construction {
+            evolutions,
+            ..Construction::from_perks(perks, handicap.0, handicap.1)
+        }
+    }
+}
+fn roll_from(state: &mut u64, n: usize) -> usize {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    (*state % n as u64) as usize
+}
+
+fn equip_perk(perks: &mut [Option<Perk>; PERK_CAPACITY], perk: Perk) {
+    if let Some(current) = perks
+        .iter_mut()
+        .flatten()
+        .filter(|p| p.kind == perk.kind)
+        .max_by_key(|p| p.tier)
+    {
+        current.tier = current.tier.max(perk.tier);
+    } else if let Some(slot) = perks.iter_mut().find(|p| p.is_none()) {
+        *slot = Some(perk);
+    }
+}
+
+fn perk_rank(perks: &[Option<Perk>; PERK_CAPACITY], kind: Kind) -> u8 {
+    perks
+        .iter()
+        .flatten()
+        .filter(|p| p.kind == kind)
+        .map(|p| p.tier)
+        .max()
+        .unwrap_or(0)
 }
 fn phase_code(phase: Phase) -> u8 {
     match phase {
-        Phase::Seed => 0,
-        Phase::Arrange => 1,
+        Phase::Build => 10,
         Phase::Reward => 2,
         Phase::Route => 3,
         Phase::Shop => 4,
-        Phase::Forge => 5,
         Phase::Event => 6,
         Phase::Battle => 7,
         Phase::Victory => 8,
@@ -1137,12 +1163,11 @@ fn phase_code(phase: Phase) -> u8 {
 }
 fn phase_from(code: u8) -> Option<Phase> {
     Some(match code {
-        0 => Phase::Seed,
-        1 => Phase::Arrange,
+        0 => Phase::Route,
+        1 | 5 | 10 => Phase::Build,
         2 => Phase::Reward,
         3 => Phase::Route,
         4 => Phase::Shop,
-        5 => Phase::Forge,
         6 => Phase::Event,
         7 => Phase::Battle,
         8 => Phase::Victory,
@@ -1250,10 +1275,8 @@ fn parse_perk(text: &str) -> Option<Option<Perk>> {
     }
     let (kind, tier) = text.split_once(':')?;
     let kind = Kind::from_index(kind.parse().ok()?)?;
-    Some(Some(Perk {
-        kind,
-        tier: tier.parse().ok()?,
-    }))
+    let tier = tier.parse().ok()?;
+    (1..=3).contains(&tier).then_some(Some(Perk { kind, tier }))
 }
 fn bounty_line(bounty: &Bounty) -> String {
     let enemy: Vec<_> = bounty.enemy_perks.iter().map(|p| perk_code(*p)).collect();
@@ -1303,45 +1326,31 @@ fn parse_bounty(text: &str) -> Option<Bounty> {
 impl Run {
     /// Persist only between battles: a battle's board and flight state are not serialized.
     pub fn to_save(&self) -> String {
-        let board: Vec<_> = self.board.iter().map(|p| perk_code(*p)).collect();
-        let tray: Vec<_> = self.tray.iter().map(|p| perk_code(Some(*p))).collect();
-        let fusion = self
-            .fusion
-            .as_ref()
-            .map(|f| {
-                format!(
-                    "{};{};{}",
-                    f.cells
-                        .iter()
-                        .map(|c| c.to_string())
-                        .collect::<Vec<_>>()
-                        .join(","),
-                    f.offers
-                        .iter()
-                        .map(|p| perk_code(Some(*p)))
-                        .collect::<Vec<_>>()
-                        .join(","),
-                    u8::from(f.reroll)
-                )
-            })
-            .unwrap_or_else(|| "-".into());
+        let occupied = self
+            .perks
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |i| i + 1);
+        let perks: Vec<_> = self.perks[..occupied]
+            .iter()
+            .map(|&p| perk_code(p))
+            .collect();
         let rewards = self
             .rewards
-            .map(|offers| {
-                offers
-                    .iter()
-                    .map(|p| perk_code(Some(*p)))
-                    .collect::<Vec<_>>()
-                    .join(",")
+            .iter()
+            .map(|offer| match offer {
+                Offer::Perk(p) => perk_code(Some(*p)),
+                Offer::Evolution(Evolution::Solid) => "solid".into(),
+                Offer::Evolution(Evolution::Blast) => "blast".into(),
             })
-            .unwrap_or_else(|| "-".into());
+            .collect::<Vec<_>>();
         let contract = self
             .contract_result
             .map(|(c, met)| format!("{},{}", contract_code(c), u8::from(met)))
             .unwrap_or_else(|| "-".into());
         let shop: Vec<_> = self.shop.iter().map(|p| perk_code(*p)).collect();
         let mut lines = vec![
-            "v3".into(),
+            "v4".into(),
             format!(
                 "{}|{}|{}|{}|{}|{}|{}|{}",
                 phase_code(self.phase),
@@ -1351,20 +1360,14 @@ impl Run {
                 self.hp_cap,
                 self.seed,
                 self.heat,
-                tree_code(self.route)
+                tree_code(self.firepower_focus()) // Retained as the route column for older readers.
             ),
-            board.join(","),
-            if tray.is_empty() {
-                "0".into()
-            } else {
-                format!("{}|{}", tray.len(), tray.join("|"))
-            },
-            self.selected
-                .map(|c| c.to_string())
-                .unwrap_or_else(|| "-".into()),
-            fusion,
-            perk_code(self.pending_fusion),
-            rewards,
+            perks.join(","),
+            format!(
+                "{}|{}|{}",
+                self.evolutions, self.progress[0], self.progress[1]
+            ),
+            rewards.join(","),
             contract,
             self.rating
                 .map(|r| rating_code(r).to_string())
@@ -1377,11 +1380,9 @@ impl Run {
                 self.potions[0], self.potions[1], self.potions[2]
             ),
             format!(
-                "{}|{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}",
                 self.shop_rerolls,
                 u8::from(self.room_used),
-                self.free_moves,
-                self.paid_moves,
                 u8::from(self.auto),
                 u8::from(self.shop_visited)
             ),
@@ -1401,7 +1402,7 @@ impl Run {
     pub fn from_save(text: &str) -> Option<Self> {
         let mut lines = text.lines();
         let version = lines.next()?;
-        if !matches!(version, "v1" | "v2" | "v3") {
+        if !matches!(version, "v1" | "v2" | "v3" | "v4") {
             return None;
         }
         let head: Vec<_> = lines.next()?.split('|').collect();
@@ -1419,83 +1420,66 @@ impl Run {
         let seed = head[5].parse().ok()?;
         let heat = head[6].parse().ok()?;
         let route = tree_from(head[7].parse().ok()?)?;
-        let board: Vec<Option<Perk>> = lines
-            .next()?
-            .split(',')
-            .map(parse_perk)
-            .collect::<Option<Vec<_>>>()?;
-        let board: [Option<Perk>; CELLS] = board.try_into().ok()?;
-        let tray: Vec<_> = lines.next()?.split('|').collect();
-        let tray_len: usize = tray[0].parse().ok()?;
-        if tray_len == 0 {
-            if tray.len() != 1 {
+        let legacy = version != "v4";
+        let entries = lines.next()?;
+        let mut perks = [None; PERK_CAPACITY];
+        let mut pending = Vec::new();
+        let mut evolutions = 0;
+        let mut progress = [0; 2];
+        if legacy {
+            let board = entries
+                .split(',')
+                .map(parse_perk)
+                .collect::<Option<Vec<_>>>()?;
+            if board.len() != LEGACY_CELLS {
                 return None;
             }
-        } else if tray.len() != tray_len + 1 {
+            perks[..LEGACY_CELLS].copy_from_slice(&board);
+            let mut tray = lines.next()?.split('|');
+            let count: usize = tray.next()?.parse().ok()?;
+            pending = tray
+                .map(|p| parse_perk(p).flatten())
+                .collect::<Option<Vec<_>>>()?;
+            if pending.len() != count || count >= LEGACY_PENDING_LIMIT {
+                return None;
+            }
+            lines.next()?; // Selected cell.
+            let fusion = lines.next()?;
+            if version != "v1" {
+                pending.extend(parse_perk(lines.next()?)?);
+            }
+            // Unconfirmed fusion still has all its ingredients on the old board.
+            if fusion != "-" && fusion.split(';').count() != 3 {
+                return None;
+            }
+        } else {
+            for (i, entry) in entries
+                .split(',')
+                .filter(|entry| !entry.is_empty())
+                .enumerate()
+            {
+                *perks.get_mut(i)? = parse_perk(entry)?;
+            }
+            let mut stats = lines.next()?.split('|');
+            evolutions = stats.next()?.parse().ok()?;
+            for points in &mut progress {
+                let value: u8 = stats.next()?.parse().ok()?;
+                *points = value.min(EVOLUTION_REQUIREMENT);
+            }
+        }
+        let rewards = lines
+            .next()?
+            .split(',')
+            .filter(|entry| !entry.is_empty() && *entry != "-")
+            .map(|entry| match entry {
+                "solid" if !legacy => Some(Offer::Evolution(Evolution::Solid)),
+                "blast" if !legacy => Some(Offer::Evolution(Evolution::Blast)),
+                _ => parse_perk(entry).flatten().map(Offer::Perk),
+            })
+            .collect::<Option<Vec<_>>>()?;
+        if rewards.len() > 3 {
             return None;
         }
-        let tray: Vec<Perk> = tray[1..]
-            .iter()
-            .map(|p| parse_perk(p).and_then(|p| p))
-            .collect::<Option<Vec<_>>>()?;
-        let selected = match lines.next()? {
-            "-" => None,
-            value => Some(value.parse().ok()?),
-        };
-        let fusion = match lines.next()? {
-            "-" => None,
-            value => {
-                let parts: Vec<_> = value.split(';').collect();
-                if parts.len() != 3 {
-                    return None;
-                }
-                let cells: Vec<usize> = parts[0]
-                    .split(',')
-                    .map(|c| c.parse().ok())
-                    .collect::<Option<Vec<_>>>()?;
-                let offers: Vec<Option<Perk>> = parts[1]
-                    .split(',')
-                    .map(parse_perk)
-                    .collect::<Option<Vec<_>>>()?;
-                if offers.len() != 3 {
-                    return None;
-                }
-                let offers: [Perk; 3] = offers
-                    .into_iter()
-                    .collect::<Option<Vec<_>>>()?
-                    .try_into()
-                    .ok()?;
-                Some(Fusion {
-                    cells,
-                    offers,
-                    reroll: parts[2] == "1",
-                })
-            }
-        };
-        let pending_fusion = if version != "v1" {
-            parse_perk(lines.next()?)?
-        } else {
-            None
-        };
-        let rewards = match lines.next()? {
-            "-" => None,
-            value => {
-                let offers: Vec<Option<Perk>> = value
-                    .split(',')
-                    .map(parse_perk)
-                    .collect::<Option<Vec<_>>>()?;
-                if offers.len() != 3 {
-                    return None;
-                }
-                Some(
-                    offers
-                        .into_iter()
-                        .collect::<Option<Vec<_>>>()?
-                        .try_into()
-                        .ok()?,
-                )
-            }
-        };
         let contract_result = match lines.next()? {
             "-" => None,
             value => {
@@ -1520,7 +1504,13 @@ impl Run {
             return None;
         }
         let flags: Vec<_> = lines.next()?.split('|').collect();
-        if flags.len() != if version == "v3" { 6 } else { 5 } {
+        if flags.len()
+            != match version {
+                "v4" => 4,
+                "v3" => 6,
+                _ => 5,
+            }
+        {
             return None;
         }
         let bounties_len: usize = lines.next()?.parse().ok()?;
@@ -1539,27 +1529,26 @@ impl Run {
         let state: u64 = lines.next()?.parse().ok()?;
         // Old saves only stored the shared room flag. Infer a shop visit
         // when the shop is open or there is still stock.
-        let shop_visited = if version == "v3" {
-            flags[5] == "1"
-        } else {
-            phase == Phase::Shop || shop.iter().any(Option::is_some)
+        let shop_visited = match version {
+            "v4" => flags[3] == "1",
+            "v3" => flags[5] == "1",
+            _ => phase == Phase::Shop || shop.iter().any(Option::is_some),
         };
+        let auto_index = if legacy { 4 } else { 2 };
 
-        Some(Self {
+        let mut run = Self {
             phase,
-            board,
-            tray,
-            selected,
-            fusion,
-            pending_fusion,
+            perks,
             rewards,
+            evolutions,
+            progress,
             contract_result,
             wins,
             gold,
             hp,
             hp_cap,
             potions: [potions[0], potions[1], potions[2]],
-            auto: flags[4] == "1",
+            auto: flags[auto_index] == "1",
             bounty: None,
             bounties,
             shop,
@@ -1570,11 +1559,56 @@ impl Run {
             heat,
             room_used: flags[1] == "1",
             shop_visited,
-            free_moves: flags[2].parse().ok()?,
-            paid_moves: flags[3].parse().ok()?,
-            route,
             state: state.max(1),
-        })
+        };
+        if legacy {
+            for perk in pending {
+                if let Some(slot) = run.perks.iter_mut().find(|p| p.is_none()) {
+                    *slot = Some(perk);
+                }
+            }
+            // Keep an old draft meaningful if migration just granted the same skill.
+            for offer in &mut run.rewards {
+                if let Offer::Perk(perk) = offer {
+                    perk.tier = perk.tier.max((perk_rank(&run.perks, perk.kind) + 1).min(2));
+                }
+            }
+            for stock in &mut run.shop {
+                if let Some(perk) = stock {
+                    let rank = perk_rank(&run.perks, perk.kind);
+                    perk.tier = perk.tier.max((rank + 1).min(2));
+                    if rank >= perk.tier {
+                        *stock = None;
+                    }
+                }
+            }
+            for evolution in Evolution::ALL {
+                let opening = usize::from(evolution.tree() == route) * 2;
+                let acquired = run
+                    .perks
+                    .iter()
+                    .flatten()
+                    .filter(|p| p.kind.group() == Group::from(evolution.tree()))
+                    .map(|p| usize::from(p.tier))
+                    .sum::<usize>()
+                    .saturating_sub(opening);
+                run.progress[evolution.index()] =
+                    acquired.min(usize::from(EVOLUTION_REQUIREMENT)) as u8;
+            }
+            if phase == Phase::Build {
+                run.next_route();
+            }
+        }
+        if run.phase == Phase::Reward && run.rewards.iter().any(|offer| {
+            matches!(offer, Offer::Evolution(evolution) if !run.evolution_ready(*evolution))
+        }) {
+            let won_elite_or_boss = matches!(run.wins % CHAPTER_SIZE, 0 | 3);
+            run.rewards = run.draft_rewards(run.firepower_focus(), won_elite_or_boss);
+        }
+        if run.phase == Phase::Route && run.bounties.is_empty() {
+            run.next_route();
+        }
+        Some(run)
     }
 }
 /// Registered typed handler; no UI-only resource arithmetic in combat.
@@ -1624,7 +1658,7 @@ pub(super) fn handle(ctx: &EventContext, event: &mut RuleEvent<'_>, _: &mut Vec<
                 vital,
                 EventSource::Unspecified,
             );
-            let keys = keystones(perks);
+            let keys = ctx.rules.construction.keys();
             if keys & KEY_HEALING != 0 {
                 batch.push(
                     Resource::Healing,
@@ -1647,12 +1681,22 @@ pub(super) fn handle(ctx: &EventContext, event: &mut RuleEvent<'_>, _: &mut Vec<
 }
 /// Applied inside the projectile ability handler, shared by flight, preview and AI.
 pub fn projectile(
-    perks: &[Option<Perk>; CELLS],
+    construction: &Construction,
     skill: Skill,
     mut p: projectile::ProjectileConfig,
 ) -> projectile::ProjectileConfig {
-    use projectile::{Explosion, RewardRule};
-    let keys = keystones(perks);
+    use projectile::{Explosion, ImpactBurst, RewardRule};
+    let perks = &construction.perks;
+    let keys = construction.keys();
+    if construction.evolutions & KEY_SOLID != 0 {
+        p.impact_burst = Some(ImpactBurst {
+            radius: 0.62,
+            reward: RewardRule {
+                percent: [45; 3],
+                probability: [100; 3],
+            },
+        });
+    }
     let velocity = power(perks, Kind::Velocity) as f64;
     p.min_speed *= 1. + velocity * 0.035;
     p.max_speed *= 1. + velocity * 0.035;
@@ -1664,7 +1708,10 @@ pub fn projectile(
         power(perks, Kind::Precision) * 10 + power(perks, Kind::Conduit) * 8;
     let radius = power(perks, Kind::Radius);
     let blast = power(perks, Kind::BlastYield);
-    if skill == Skill::HeavySlingshot && (radius > 0 || blast > 0) && p.explosion.is_none() {
+    if skill == Skill::HeavySlingshot
+        && (radius > 0 || blast > 0 || construction.evolutions & KEY_BLAST != 0)
+        && p.explosion.is_none()
+    {
         p.explosion = Some(Explosion {
             radius: 1.25,
             mass: 1.75,
@@ -1677,7 +1724,7 @@ pub fn projectile(
             },
         });
     }
-    if keys & KEY_SOLID != 0 && p.explosion.is_none() {
+    if keystones(perks) & KEY_SOLID != 0 && p.explosion.is_none() {
         p.explosion = Some(Explosion {
             radius: 0.55,
             mass: 1.15,
@@ -1693,7 +1740,11 @@ pub fn projectile(
     if let Some(e) = &mut p.explosion {
         e.radius += radius as f64 * 0.12;
         if keys & KEY_BLAST != 0 {
-            e.radius += 0.5;
+            e.radius += if construction.evolutions & KEY_BLAST != 0 {
+                0.85
+            } else {
+                0.5
+            };
             for v in &mut e.reward.percent {
                 *v += 15;
             }
@@ -1717,34 +1768,29 @@ mod tests {
         Some(Perk { kind, tier })
     }
     #[test]
-    fn opening_has_distinct_skills_and_no_forced_first_fusion() {
-        for tree in [Tree::Solid, Tree::Blast] {
-            let mut run = Run::new(9, 650);
-            run.seed(tree);
-            assert_eq!(run.tray.len(), 4);
-            assert_eq!(
-                run.tray
-                    .iter()
-                    .filter(|p| p.kind.group() == Group::from(tree))
-                    .count(),
-                2
-            );
-            for i in 0..4 {
-                for j in 0..i {
-                    assert_ne!(run.tray[i].kind, run.tray[j].kind);
-                }
-            }
-            for i in 0..4 {
-                assert!(run.place(i));
-                assert!(run.fusion.is_none());
-            }
-        }
+    fn opening_starts_empty_and_goes_directly_to_bounties() {
+        let run = Run::new(9, 650);
+        assert_eq!(run.phase, Phase::Route);
+        assert_eq!(run.construction(), Construction::default());
+        assert_eq!(run.progress, [0; 2]);
+        assert_eq!(run.bounties.len(), 3);
+
+        let previous_opening = run.to_save();
+        let mut lines = previous_opening
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        lines[1].replace_range(..1, "0"); // The old route selection phase.
+        lines.splice(10..14, ["0".into()]);
+        let resumed = Run::from_save(&lines.join("\n")).unwrap();
+        assert_eq!(resumed.phase, Phase::Route);
+        assert_eq!(resumed.to_save(), run.to_save());
+        assert_eq!(resumed.construction(), Construction::default());
     }
     #[test]
     fn chapter_progression_scales_intel_and_bounty_without_overflow() {
         let mut run = Run::new(9, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
+
         let mut chapter_gold = vec![];
         for stage in 0..ENCOUNTERS {
             run.wins = stage;
@@ -1764,7 +1810,7 @@ mod tests {
             if stage == ENCOUNTERS - 1 {
                 let boss = run.bounties[0];
                 assert_eq!(boss.hero, SLINGSHOT_USER);
-                assert_eq!(boss.health, 130);
+                assert_eq!(boss.health, FINAL_BOSS_HEALTH_PERCENT);
                 assert_eq!(boss.kind, BountyKind::Boss);
                 assert_eq!(boss.modifier, BountyModifier::EnemyMana);
             }
@@ -1780,8 +1826,7 @@ mod tests {
     #[test]
     fn elite_and_boss_stages_are_forced_single_contracts() {
         let mut run = Run::new(7, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
+
         for stage in [2, 5, 8, 11, 14, 17] {
             run.wins = stage;
             run.bounties.clear();
@@ -1797,38 +1842,146 @@ mod tests {
         }
     }
     #[test]
-    fn reward_draft_adds_one_chosen_and_one_route_t1_or_skips_for_gold() {
-        let mut run = Run::new(11, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
-        run.wins = 0;
-        run.bounties.clear();
-        run.next_route();
-        run.bounty = Some(run.bounties[0]);
-        run.win(500, 650, 4);
-        assert_eq!(run.phase, Phase::Reward);
-        let offers = run.rewards.unwrap();
-        assert_eq!(offers.len(), 3);
-        assert!(run.choose_reward(0));
-        assert_eq!(run.phase, Phase::Arrange);
-        assert_eq!(run.tray.len(), 2);
-        assert_eq!(run.tray[0], offers[0]);
+    fn rewards_apply_once_and_four_firepower_picks_unlock_a_chapter_one_evolution() {
+        for evolution in Evolution::ALL {
+            let mut run = Run::new(11, 650);
+
+            for count in 0..EVOLUTION_REQUIREMENT {
+                run.bounty = Some(run.bounties[0]);
+                run.win(500, 650, 4);
+                assert_eq!(run.phase, Phase::Reward);
+                assert_eq!(run.rewards.len(), 3);
+                let choice = run
+                    .rewards
+                    .iter()
+                    .position(|offer| offer.group() == Group::from(evolution.tree()))
+                    .unwrap();
+                let Offer::Perk(perk) = run.rewards[choice] else {
+                    panic!("expected a perk")
+                };
+                assert_eq!(perk.tier, run.rank(perk.kind) + 1);
+                assert_eq!(run.choose_reward(choice), Some(Offer::Perk(perk)));
+                assert_eq!(run.rank(perk.kind), perk.tier);
+                assert_eq!(run.evolution_progress(evolution), count + 1);
+                assert_eq!(run.choose_reward(0), None);
+                assert_eq!(run.phase, Phase::Route);
+            }
+
+            run.bounty = Some(run.bounties[0]);
+            run.win(500, 650, 4);
+            assert_eq!(run.rewards[0], Offer::Evolution(evolution));
+            assert!(run.wins < CHAPTER_SIZE);
+            let mut skipped = run.clone();
+            assert!(skipped.skip_reward());
+            assert_eq!(skipped.gold, run.gold + 20);
+            assert_eq!(skipped.perks, run.perks);
+            assert!(!skipped.evolved(evolution));
+
+            run = Run::from_save(&run.to_save()).unwrap();
+            assert_eq!(run.choose_reward(0), Some(Offer::Evolution(evolution)));
+            assert!(run.evolved(evolution));
+            assert_eq!(
+                run.construction().evolutions & evolution.bit(),
+                evolution.bit()
+            );
+            assert!(!run
+                .draft_rewards(run.firepower_focus(), false)
+                .contains(&Offer::Evolution(evolution)));
+        }
+    }
+    #[test]
+    fn upgrade_preview_replaces_the_old_tier_and_matches_combat_effects() {
+        let mut run = Run::new(74, 650);
+
+        run.equip(p(Kind::Pierce, 1).unwrap());
+        run.equip(p(Kind::Remedy, 1).unwrap());
+        let old = run.clone();
+        let upgrade = p(Kind::Pierce, 2).unwrap();
+        assert_eq!(run.preview_perk(upgrade).total, 4);
+        assert_eq!(run, old);
+        run.acquire(upgrade);
+        assert_eq!(
+            run.perks.iter().flatten().count(),
+            old.perks.iter().flatten().count()
+        );
+        assert_eq!(run.perk_strength(Kind::Pierce).total, 4);
+        let direct = |run: &Run| {
+            skill_profile(
+                Skill::LightSlingshot,
+                Rules {
+                    construction: run.construction(),
+                    ..Default::default()
+                },
+            )
+            .projectile
+            .unwrap()
+            .direct_reward
+            .percent[1]
+        };
+        assert_eq!(direct(&run) - direct(&old), 36);
+        let remedy = p(Kind::Remedy, 2).unwrap();
+        assert_eq!(run.perk_strength(Kind::Remedy).mixed, 0);
+        assert_eq!(
+            run.preview_perk(remedy),
+            PerkStrength { total: 4, mixed: 4 }
+        );
+    }
+
+    #[test]
+    fn older_pending_evolution_obeys_the_new_gate_and_earned_evolutions_survive() {
+        let mut run = Run::new(89, 650);
 
         run.phase = Phase::Reward;
-        run.rewards = Some(offers);
-        run.tray.clear();
-        let gold = run.gold;
-        assert!(run.skip_reward());
-        assert_eq!(run.gold, gold + 20);
-        assert!(run.rewards.is_none());
-        assert!(run.tray.is_empty());
-        assert_eq!(run.phase, Phase::Arrange);
+        run.wins = 3;
+        run.progress = [2, 2];
+        run.evolutions = KEY_BLAST;
+        run.rewards = vec![Offer::Evolution(Evolution::Solid)];
+        assert_eq!(run.choose_reward(0), None);
+        let restored = Run::from_save(&run.to_save()).unwrap();
+        assert_eq!(restored.progress, [2, 2]);
+        assert_eq!(restored.evolutions, KEY_BLAST);
+        assert_eq!(restored.rewards.len(), 3);
+        assert!(restored
+            .rewards
+            .iter()
+            .all(|offer| matches!(offer, Offer::Perk(_))));
     }
+
+    #[test]
+    fn final_boss_preserves_quantity_and_tiers_without_copying_the_build_or_advancing_rng() {
+        let mut run = Run::new(97, 650);
+
+        run.wins = ENCOUNTERS - 1;
+        run.bounties.clear();
+        run.next_route();
+        for (i, kind) in Kind::ALL.into_iter().enumerate() {
+            run.perks[i] = p(kind, (i as u8 % 3) + 1);
+        }
+        run.evolutions = KEY_BLAST;
+        let bounty = run.bounties[0];
+        let before = run.clone();
+        let rng_before = crate::rng::state();
+        let boss = run.enemy_construction(bounty);
+        let restored = Run::from_save(&run.to_save()).unwrap();
+        assert_eq!(boss, restored.enemy_construction(bounty));
+        assert_eq!(run, before);
+        assert_eq!(crate::rng::state(), rng_before);
+        assert_ne!(boss.perks, run.perks);
+        let tiers = |perks: &[Option<Perk>]| {
+            let mut tiers: Vec<_> = perks.iter().flatten().map(|p| p.tier).collect();
+            tiers.sort_unstable();
+            tiers
+        };
+        assert_eq!(tiers(&boss.perks), tiers(&run.perks));
+        assert_eq!(boss.evolutions.count_ones(), run.evolutions.count_ones());
+        run.seed += 1;
+        assert_ne!(run.enemy_construction(bounty).perks, boss.perks);
+    }
+
     #[test]
     fn contracts_pay_only_when_their_objective_is_met() {
         let mut run = Run::new(12, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
+
         run.wins = 0;
         run.bounties.clear();
         run.next_route();
@@ -1841,8 +1994,7 @@ mod tests {
         assert_eq!(run.contract_result, Some((Contract::Swift, true)));
 
         let mut run = Run::new(12, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
+
         run.wins = 0;
         run.bounties.clear();
         run.next_route();
@@ -1852,77 +2004,6 @@ mod tests {
         run.win(650, 650, 9);
         assert_eq!(run.gold, gold + swift.gold);
         assert_eq!(run.contract_result, Some((Contract::Swift, false)));
-    }
-    #[test]
-    fn fusion_is_contiguous_same_tree_tier_and_preserves_majority() {
-        let mut run = Run::new(99, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
-        run.board[0] = p(Kind::Pierce, 1);
-        run.board[1] = p(Kind::Velocity, 1);
-        run.board[2] = p(Kind::Pierce, 1);
-        run.check_fusion(2);
-        let f = run.fusion.as_ref().unwrap();
-        assert_eq!(f.cells, vec![0, 1, 2]);
-        assert_eq!(
-            f.offers[0],
-            Perk {
-                kind: Kind::Pierce,
-                tier: 2
-            }
-        );
-        run.selected = Some(2);
-        run.fuse(0);
-        assert_eq!(
-            run.pending_fusion,
-            Some(Perk {
-                kind: Kind::Pierce,
-                tier: 2
-            })
-        );
-        assert!(run.board.iter().flatten().next().is_none());
-        assert!(run.place_fusion(10));
-        assert_eq!(run.board[10], p(Kind::Pierce, 2));
-        assert_eq!(run.board.iter().flatten().count(), 1);
-        run.board = [None; CELLS];
-        run.board[2] = p(Kind::Pierce, 1);
-        run.board[3] = p(Kind::Pierce, 1);
-        run.board[4] = p(Kind::Pierce, 1);
-        run.check_fusion(3);
-        assert!(run.fusion.is_none());
-        run.board[0] = p(Kind::Pierce, 1);
-        run.board[1] = p(Kind::Pierce, 2);
-        run.check_fusion(2);
-        assert!(run.fusion.is_none());
-    }
-    #[test]
-    fn neutral_wildcard_completes_a_line_and_keeps_the_majority_group() {
-        let mut run = Run::new(21, 650);
-        run.board[0] = p(Kind::Pierce, 1);
-        run.board[1] = p(Kind::Fortune, 1);
-        run.board[2] = p(Kind::Pierce, 1);
-        run.check_fusion(1);
-        let fusion = run.fusion.as_ref().unwrap();
-        assert_eq!(fusion.cells, vec![0, 1, 2]);
-        assert_eq!(fusion.offers[0].kind.group(), Group::Solid);
-        assert_ne!(fusion.offers[0].kind, Kind::Fuse);
-        run.fuse(0);
-        assert!(run.place_fusion(0));
-        assert_eq!(run.board[0].unwrap().kind.group(), Group::Solid);
-    }
-    #[test]
-    fn three_neutral_skills_fuse_into_a_neutral_t2() {
-        let mut run = Run::new(22, 650);
-        run.board[0] = p(Kind::Fortune, 1);
-        run.board[1] = p(Kind::Resolve, 1);
-        run.board[2] = p(Kind::Focus, 1);
-        run.check_fusion(0);
-        let fusion = run.fusion.as_ref().unwrap();
-        assert_eq!(fusion.offers[0].kind.group(), Group::Neutral);
-        assert!(fusion
-            .offers
-            .iter()
-            .all(|p| p.kind.group() == Group::Neutral));
     }
     #[test]
     fn cross_offers_unlock_only_when_both_trees_have_power() {
@@ -1935,17 +2016,17 @@ mod tests {
             (4, Kind::BlastYield),
             (5, Kind::Economy),
         ] {
-            run.board[cell] = p(kind, 1);
+            run.perks[cell] = p(kind, 1);
         }
-        assert!(run.cross().is_some());
-        run.board[0] = None;
-        run.board[1] = None;
-        run.board[2] = None;
-        assert!(run.cross().is_none());
+        assert!(run.cross(&[]).is_some());
+        run.perks[0] = None;
+        run.perks[1] = None;
+        run.perks[2] = None;
+        assert!(run.cross(&[]).is_none());
     }
     #[test]
     fn neutral_and_cross_effects_share_construction_and_projectile_rules() {
-        let mut perks = [None; CELLS];
+        let mut perks = [None; PERK_CAPACITY];
         perks[0] = p(Kind::Resolve, 2);
         perks[1] = p(Kind::Focus, 1);
         perks[2] = p(Kind::Kindle, 2);
@@ -1967,7 +2048,7 @@ mod tests {
     }
     #[test]
     fn t3_keystones_change_turn_end_and_projectile_rules() {
-        let mut perks = [None; CELLS];
+        let mut perks = [None; PERK_CAPACITY];
         perks[0] = p(Kind::Regeneration, 3);
         perks[1] = p(Kind::Flow, 3);
         let keys = keystones(&perks);
@@ -1985,7 +2066,7 @@ mod tests {
             (49, 0, 49)
         );
 
-        let mut perks = [None; CELLS];
+        let mut perks = [None; PERK_CAPACITY];
         perks[0] = p(Kind::Pierce, 3);
         perks[1] = p(Kind::Radius, 3);
         let rules = Rules {
@@ -2005,95 +2086,101 @@ mod tests {
     #[test]
     fn interlude_run_round_trips_through_the_save_format() {
         let mut run = Run::new(77, 650);
-        run.seed(Tree::Blast);
-        run.tray.clear();
-        run.board[0] = p(Kind::Radius, 2);
+
         run.wins = 7;
         run.gold = 123;
         run.hp = 456;
         run.potions = [2, 1, 0];
         run.heat = 2;
         run.shop_rerolls = 1;
-        run.event = Some(EventKind::Shrine);
         run.rating = Some(Rating::A);
         run.contract_result = Some((Contract::Swift, true));
-        run.phase = Phase::Event;
-        run.bounties.clear();
-        run.next_route();
-        run.phase = Phase::Event;
-        run.shop = vec![p(Kind::Pierce, 1), None, p(Kind::Fortune, 2)];
-        run.rewards = Some(
-            [Perk {
-                kind: Kind::Radius,
-                tier: 2,
-            }; 3],
-        );
-        run.fusion = Some(Fusion {
-            cells: vec![0, 1, 2],
-            offers: [Perk {
-                kind: Kind::Radius,
-                tier: 2,
-            }; 3],
-            reroll: true,
-        });
-        let saved = run.to_save();
-        let loaded = Run::from_save(&saved).expect("saved run");
-        assert_eq!(loaded, run);
-        let mut v1: Vec<_> = saved.lines().collect();
-        v1[0] = "v1";
-        v1[12] = v1[12].rsplit_once('|').unwrap().0;
-        v1.remove(6);
-        let v1_loaded = Run::from_save(&v1.join("\n")).expect("v1 save");
-        assert!(v1_loaded.pending_fusion.is_none());
-        run.shop = vec![None; 3];
-        run.bounties.clear();
-        run.phase = Phase::Route;
-        let saved = run.to_save();
-        let loaded = Run::from_save(&saved).expect("empty shop/bounties");
-        assert_eq!(loaded, run);
-        let mut battle = run;
-        battle.phase = Phase::Battle;
-        assert!(Run::from_save(&battle.to_save()).is_none());
+        run.evolutions = KEY_SOLID;
+        run.progress = [2, 1];
+        run.open_shop();
+        assert_eq!(Run::from_save(&run.to_save()), Some(run.clone()));
+        run.phase = Phase::Battle;
+        assert!(Run::from_save(&run.to_save()).is_none());
+    }
+
+    #[test]
+    fn legacy_saves_keep_owned_perks_pending_grants_and_economy() {
+        for version in ["v1", "v2", "v3"] {
+            let mut lines = vec![
+                version.to_string(),
+                "1|2|123|456|650|77|2|0".into(),
+                "1:3,1:1,-,-,-,-,-,-,-,-,-,-,-,-,-,-".into(),
+                "1|7:2".into(),
+                "0".into(),
+                "0,1,2;1:2,2:2,0:2;1".into(),
+            ];
+            if version != "v1" {
+                lines.push("4:2".into());
+            }
+            lines.extend(["-", "-", "-", "-", "2,1,0"].map(String::from));
+            lines.push(
+                if version == "v3" {
+                    "0|1|2|3|0|0"
+                } else {
+                    "0|1|2|3|0"
+                }
+                .into(),
+            );
+            lines.extend(["0", "-,-,-", "77"].map(String::from));
+            let loaded = Run::from_save(&lines.join("\n")).unwrap();
+            let build = loaded.construction();
+            assert_eq!(power(&build.perks, Kind::Pierce), 14);
+            assert_eq!(loaded.rank(Kind::Regeneration), 2);
+            assert_eq!(
+                loaded.rank(Kind::BlastYield),
+                if version == "v1" { 0 } else { 2 }
+            );
+            assert_eq!(build.keys() & KEY_SOLID, KEY_SOLID);
+            assert_eq!(
+                (loaded.wins, loaded.gold, loaded.hp, loaded.heat),
+                (2, 123, 456, 2)
+            );
+            assert_eq!(loaded.phase, Phase::Route);
+            assert!(loaded.room_used);
+        }
     }
     #[test]
     fn event_room_choices_spend_resources_and_grant_a_t2() {
         let mut run = Run::new(31, 650);
-        run.seed(Tree::Solid);
+
         run.phase = Phase::Route;
         run.room_used = false;
         assert!(run.open_event());
         assert!(run.room_used);
         assert_eq!(run.phase, Phase::Event);
-        run.tray.clear();
+
         run.event = Some(EventKind::Rest);
         run.hp = 500;
-        assert!(run.event_choice(0));
+        assert!(run.event_choice(0).is_some());
         assert!(run.hp > 500);
         assert_eq!(run.phase, Phase::Route);
 
         run.phase = Phase::Event;
         run.event = Some(EventKind::Shrine);
         run.hp = 500;
-        run.tray.clear();
-        assert!(run.event_choice(0));
+
+        let granted = run.event_choice(0).flatten().unwrap();
         assert!(run.hp < 500);
-        assert_eq!(run.tray.len(), 1);
-        assert_eq!(run.tray[0].tier, 2);
-        assert_eq!(run.phase, Phase::Arrange);
+        assert_eq!(run.rank(granted.kind), 2);
+        assert_eq!(run.phase, Phase::Route);
 
         run.phase = Phase::Event;
         run.event = Some(EventKind::Gamble);
         run.gold = 100;
-        run.tray.clear();
-        assert!(run.event_choice(0));
+
+        assert!(run.event_choice(0).is_some());
         assert_eq!(run.gold, 70);
         assert_eq!(run.phase, Phase::Route);
     }
     #[test]
     fn ratings_heat_and_shop_reroll_follow_run_resources() {
         let mut run = Run::new(41, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
+
         run.wins = 0;
         run.bounties.clear();
         run.next_route();
@@ -2102,23 +2189,20 @@ mod tests {
         assert_eq!(run.rating, Some(Rating::S));
 
         let mut base = Run::new(7, 650);
-        base.seed(Tree::Solid);
-        base.tray.clear();
+
         base.wins = 0;
         base.bounties.clear();
         base.next_route();
         let normal = base.bounties[0].health;
         let mut hot = Run::with_heat(7, 650, 3);
-        hot.seed(Tree::Solid);
-        hot.tray.clear();
+
         hot.wins = 0;
         hot.bounties.clear();
         hot.next_route();
         assert!(hot.bounties[0].health > normal);
 
         let mut shop = Run::new(5, 650);
-        shop.seed(Tree::Solid);
-        shop.tray.clear();
+
         shop.phase = Phase::Route;
         shop.room_used = false;
         shop.open_shop();
@@ -2130,109 +2214,17 @@ mod tests {
         assert_eq!(shop.shop_rerolls, 1);
     }
     #[test]
-    fn four_merge_rerolls_once_five_merge_rewards_one_action_and_t3_caps() {
-        let mut run = Run::new(9, 650);
-        for i in 0..4 {
-            run.board[i] = p(Kind::Radius, 1);
-        }
-        run.check_fusion(0);
-        let old = run.fusion.as_ref().unwrap().offers;
-        run.reroll();
-        let new = run.fusion.as_ref().unwrap().offers;
-        assert_eq!(old[0], new[0]);
-        assert_ne!(old[2], new[2]);
-        run.reroll();
-        assert_eq!(run.fusion.as_ref().unwrap().offers, new);
-        run.fuse(0);
-        assert!(run.place_fusion(0));
-        assert_eq!(run.board.iter().flatten().count(), 1);
-        assert_eq!(run.free_moves, 0);
-        run.board = [None; CELLS];
-        for i in [1, 4, 5, 6, 9] {
-            run.board[i] = p(Kind::Channel, 2);
-        }
-        run.check_fusion(5);
-        assert_eq!(run.fusion.as_ref().unwrap().cells.len(), 5);
-        run.fuse(0);
-        assert!(run.place_fusion(0));
-        assert_eq!(run.free_moves, 1);
-        assert_eq!(run.board.iter().flatten().count(), 1);
-        run.board[0] = p(Kind::Channel, 3);
-        run.board[1] = p(Kind::Channel, 3);
-        run.board[2] = p(Kind::Channel, 3);
-        run.check_fusion(0);
-        assert!(run.fusion.is_none());
-    }
-    #[test]
-    fn fusion_chain_keeps_chosen_anchor_without_gravity() {
-        let mut run = Run::new(3, 650);
-        for i in [0, 1, 2] {
-            run.board[i] = p(Kind::Pierce, 1);
-        }
-        for i in [4, 8] {
-            run.board[i] = p(Kind::Velocity, 2);
-        }
-        run.check_fusion(0);
-        run.selected = Some(0);
-        run.fuse(0);
-        assert_eq!(
-            run.pending_fusion,
-            Some(Perk {
-                kind: Kind::Pierce,
-                tier: 2
-            })
-        );
-        assert!(run.place_fusion(0));
-        assert_eq!(run.fusion.as_ref().unwrap().cells, vec![0, 4, 8]);
-        run.fuse(0);
-        assert!(run.place_fusion(0));
-        assert_eq!(run.board.iter().flatten().count(), 1);
-        assert_eq!(run.board[0].unwrap().tier, 3);
-    }
-    #[test]
-    fn pending_placement_full_disc_and_forge_spending_are_atomic() {
-        let mut run = Run::new(9, 650);
-        run.seed(Tree::Solid);
-        run.board = [p(Kind::Pierce, 3); CELLS];
-        let old = run.board;
-        assert!(!run.place(0));
-        assert_eq!(run.board, old);
-        run.next_route();
-        assert_eq!(run.phase, Phase::Arrange);
-        assert_eq!(run.tray.len(), 4);
-        run.tray.clear();
-        run.next_route();
-        assert_eq!(run.phase, Phase::Route);
-        run.open_forge();
-        run.board[0] = p(Kind::Remedy, 1);
-        assert!(run.swap(0, 1));
-        assert_eq!(run.free_moves, 0);
-        let gold = run.gold;
-        assert!(run.swap(1, 2));
-        assert_eq!(run.gold, gold - 10);
-        assert_eq!(run.move_cost(), 20);
-        run.gold = 0;
-        let old = run.board;
-        assert!(!run.swap(2, 3));
-        assert_eq!(run.board, old);
-        assert!(!run.swap(0, 0));
-    }
-    #[test]
-    fn boss_shop_is_available_after_forge_and_only_once_across_saves() {
+    fn boss_shop_is_available_after_event_and_only_once_across_saves() {
         for wins in [CHAPTER_SIZE - 1, ENCOUNTERS - 1] {
             let mut run = Run::new(123, 650);
-            run.seed(Tree::Solid);
-            run.tray.clear();
-            run.wins = wins;
-            run.next_route();
-            run.open_forge();
-            run.next_route();
 
-            let saved = run.to_save();
-            let mut old: Vec<_> = saved.lines().collect();
-            old[0] = "v2";
-            old[12] = old[12].rsplit_once('|').unwrap().0;
-            let mut restored = Run::from_save(&old.join("\n")).unwrap();
+            run.wins = wins;
+            run.bounties.clear();
+            run.next_route();
+            assert!(run.open_event());
+            assert!(run.event_choice(1).is_some());
+
+            let mut restored = Run::from_save(&run.to_save()).unwrap();
             assert!(restored.can_open_shop());
             restored.open_shop();
             let before = restored.potions[0];
@@ -2250,64 +2242,38 @@ mod tests {
     }
 
     #[test]
-    fn boss_shop_does_not_spend_the_forge_or_event_visit() {
+    fn boss_shop_preserves_event_visit() {
         let mut run = Run::new(123, 650);
-        run.seed(Tree::Solid);
-        run.tray.clear();
+
         run.wins = CHAPTER_SIZE - 1;
         run.next_route();
         run.open_shop();
         run.next_route();
         assert!(run.open_event());
-        assert!(run.event_choice(1));
+        assert!(run.event_choice(1).is_some());
         run.next_route();
         assert!(!run.can_open_shop());
         assert!(!run.open_event());
     }
 
     #[test]
-    fn full_route_is_independent_of_disc_capacity_and_rooms_are_exclusive() {
+    fn shop_purchase_applies_once_spends_gold_and_respects_room_limit() {
         let mut run = Run::new(123, 650);
-        run.seed(Tree::Blast);
-        run.tray.clear();
-        for stage in 0..ENCOUNTERS {
-            run.next_route();
-            assert_eq!(run.wins, stage);
-            assert!(!run.bounties.is_empty());
-            run.open_shop();
-            let gold = run.gold;
-            assert!(run.buy(0));
-            assert_eq!(run.gold, gold - 25);
-            assert!(!run.buy(0));
-            run.tray.clear();
-            run.next_route();
-            run.open_forge();
-            assert_eq!(
-                run.phase,
-                if run.boss_ahead() {
-                    Phase::Forge
-                } else {
-                    Phase::Route
-                }
-            );
-            run.bounty = Some(run.bounties[0]);
-            run.board = [None; CELLS];
-            run.win(321, 650, 10);
-            let expected = if (stage + 1) % CHAPTER_SIZE == 0 && stage + 1 < ENCOUNTERS {
-                580
-            } else {
-                418
-            };
-            assert_eq!(run.hp, expected);
-            if run.phase == Phase::Reward {
-                assert!(run.choose_reward(0));
-                assert_eq!(run.phase, Phase::Arrange);
-            }
-            run.tray.clear();
-        }
-        assert_eq!(run.phase, Phase::Victory);
-        assert_eq!(run.wins, ENCOUNTERS);
+
+        run.open_shop();
+        let gold = run.gold;
+        let perk = run.buy(0).unwrap();
+        assert_eq!(run.gold, gold - SHOP_PERK_PRICE);
+        assert_eq!(run.rank(perk.kind), perk.tier);
+        assert_eq!(run.evolution_progress(Evolution::Solid), 1);
+        assert_eq!(run.buy(0), None);
+        assert_eq!(run.evolution_progress(Evolution::Solid), 1);
+        assert_eq!(run.buy(1), None);
+        assert_eq!(run.gold, gold - SHOP_PERK_PRICE);
+        run.next_route();
+        assert!(!run.open_event());
     }
+
     #[test]
     fn tile_upgrade_scope_turn_rewards_caps_and_pure_preview() {
         let mut r = Rules::default();

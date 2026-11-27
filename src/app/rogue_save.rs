@@ -90,3 +90,16 @@ mod web {
 
 #[cfg(target_arch = "wasm32")]
 pub(super) use web::{clear, read, read_heat, write, write_heat};
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn reduced_motion() -> bool {
+    false
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) fn reduced_motion() -> bool {
+    extern "C" {
+        fn bb_rogue_reduced_motion() -> u32;
+    }
+    unsafe { bb_rogue_reduced_motion() != 0 }
+}
