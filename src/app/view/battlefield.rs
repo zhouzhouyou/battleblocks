@@ -1,5 +1,19 @@
 use super::*;
 
+fn draw_rejected_cell((x, y): board::Cell) {
+    let cx = 304. + x as f32 * 64.;
+    let cy = 126. + y as f32 * 64.;
+    draw_rectangle(
+        cx - 9.,
+        cy - 9.,
+        18.,
+        18.,
+        Color::from_rgba(31, 29, 38, 255),
+    );
+    draw_line(cx - 4., cy - 4., cx + 4., cy + 4., 2., PINK);
+    draw_line(cx - 4., cy + 4., cx + 4., cy - 4., 2., PINK);
+}
+
 impl Session {
     fn draw_board_mechanics(&self, frame: &Frame) {
         let draw_edge = |edge: board::PortalEdge, color: Color| {
@@ -35,76 +49,40 @@ impl Session {
             );
         }
         if let Some(skill) = self.targeting {
-            if content::skill_profile(skill, self.rules(false)).paired_target {
-                label_centered(
-                    if self.zh {
-                        if self.target_anchor.is_some() {
-                            "选择第二扇门 · 不同重力行列"
-                        } else {
-                            "选择第一扇门 · 方块下边／右边"
-                        }
-                    } else {
-                        if self.target_anchor.is_some() {
-                            "Choose second portal on another gravity line"
-                        } else {
-                            "Choose first portal: bottom / right tile edge"
-                        }
-                    },
-                    512.,
-                    100.,
-                    16.,
-                    GOLD,
-                );
-            }
-            if content::effective_skill(skill, self.rules(false)) == content::Skill::GravityShift {
-                for (text, x, y) in if self.zh {
-                    [
-                        ("向上", 384., 230.),
-                        ("向右", 640., 230.),
-                        ("向左", 384., 486.),
-                        ("向下", 640., 486.),
-                    ]
-                } else {
-                    [
-                        ("UP", 384., 230.),
-                        ("RIGHT", 640., 230.),
-                        ("LEFT", 384., 486.),
-                        ("DOWN", 640., 486.),
-                    ]
-                } {
-                    label_centered(text, x, y, 24., GOLD);
+            if content::skill_profile(skill, self.rules(false)).gravity_change {
+                for (key, x, y) in [
+                    ("ui.gravity.up", 384., 230.),
+                    ("ui.gravity.right", 640., 230.),
+                    ("ui.gravity.left", 384., 486.),
+                    ("ui.gravity.down", 640., 486.),
+                ] {
+                    label_centered(tr_key(self.zh, key), x, y, 24., GOLD);
                 }
                 draw_line(512., 110., 512., 622., 2., GOLD);
                 draw_line(256., 366., 768., 366., 2., GOLD);
             }
-            if frame.pointer.x >= 256.
-                && frame.pointer.x < 768.
-                && frame.pointer.y >= 110.
-                && frame.pointer.y < 622.
-                && content::skill_profile(skill, self.rules(false)).paired_target
+            if let Some(target) = board_cell_at(frame.pointer)
+                .filter(|_| content::skill_profile(skill, self.rules(false)).paired_target)
             {
-                let target = (
-                    ((frame.pointer.x - 256.) / 64.) as usize,
-                    ((frame.pointer.y - 110.) / 64.) as usize,
-                );
-                let allowed = content::legal_target(
-                    self.hero_id,
-                    self.hp,
-                    skill,
-                    &self.b,
-                    target,
-                    self.rules(false),
-                );
-                draw_edge(
-                    board::PortalEdge::at(target, self.board_mechanics.gravity()),
-                    if self.target_anchor.is_none() {
-                        GOLD
-                    } else if allowed {
-                        GREEN
-                    } else {
-                        RED
-                    },
-                );
+                let edge = board::PortalEdge::at(target, self.board_mechanics.gravity());
+                let allowed = if self.target_anchor.is_none() {
+                    edge.cells().is_some()
+                } else {
+                    content::legal_target(
+                        self.hero_id,
+                        self.hp,
+                        skill,
+                        &self.b,
+                        target,
+                        self.rules(false),
+                    )
+                };
+                if edge.cells().is_some() {
+                    draw_edge(edge, if allowed { SKYBLUE } else { RED });
+                }
+                if !allowed {
+                    draw_rejected_cell(target);
+                }
                 if self.target_anchor.is_some() && allowed {
                     let mut copy = self.b;
                     let effect = content::effect_at_in(
@@ -245,86 +223,79 @@ impl Session {
         show_moves: bool,
         hover_context: Option<(content::Skill, bool)>,
     ) {
-        let hover_skill = hover_context.map(|(skill, _)| skill);
         if !diagnostic("legacy_batches") {
             for y in 0..N {
                 for x in 0..N {
                     let pos = vec2(256. + x as f32 * 64., 110. + y as f32 * 64.);
-                    procedural_cell(pos.x, pos.y);
+                    procedural_cell(pos.x, pos.y, (x + y) % 2 == 1);
                 }
             }
         }
-        let mut preview_cells = self
-            .targeting
-            .or(hover_skill.filter(|s| {
-                !content::targeted_in(*s, self.rules(hover_context.is_some_and(|(_, side)| side)))
-            }))
-            .map(|skill| {
-                if content::targeted_in(
-                    skill,
-                    self.rules(hover_context.is_some_and(|(_, side)| side)),
-                ) && !(frame.pointer.x >= 256.
-                    && frame.pointer.x < 768.
-                    && frame.pointer.y >= 110.
-                    && frame.pointer.y < 622.)
-                {
+        let cursor = board_cell_at(frame.pointer);
+        let active_skill = self.targeting.map(|skill| (skill, false)).or_else(|| {
+            hover_context.filter(|&(skill, side)| !content::targeted_in(skill, self.rules(side)))
+        });
+        let mut rejected = None;
+        let mut preview_cells = active_skill.map_or_else(Vec::new, |(skill, side)| {
+            let rules = self.rules(side);
+            let profile = content::skill_profile(skill, rules);
+            if profile.force_move || (profile.paired_target && self.target_anchor.is_none()) {
+                return Vec::new();
+            }
+            let target = if content::targeted_in(skill, rules) {
+                let Some(cell) = cursor else {
                     return Vec::new();
-                }
-                let x = ((frame.pointer.x - 256.) / 64.).clamp(0., 7.) as usize;
-                let y = ((frame.pointer.y - 110.) / 64.).clamp(0., 7.) as usize;
-                let side = hover_context.is_some_and(|(_, side)| side);
-                let (id, health, mana) = if side {
-                    (self.enemy_id, self.enemy, self.enemy_mp)
-                } else {
-                    (self.hero_id, self.hp, self.mp)
                 };
-                if !content::legal_target(id, health, skill, &self.b, (x, y), self.rules(side)) {
-                    return Vec::new();
+                cell
+            } else {
+                (
+                    ((frame.pointer.x - 256.) / 64.).clamp(0., 7.) as usize,
+                    ((frame.pointer.y - 110.) / 64.).clamp(0., 7.) as usize,
+                )
+            };
+            let (hero, hp, mp) = if side {
+                (self.enemy_id, self.enemy, self.enemy_mp)
+            } else {
+                (self.hero_id, self.hp, self.mp)
+            };
+            if !content::legal_target(hero, hp, skill, &self.b, target, rules) {
+                if self.targeting.is_some() && !profile.paired_target {
+                    rejected = cursor;
                 }
-                if content::skill_profile(skill, self.rules(side)).paired_target
-                    && self.target_anchor.is_none()
-                {
-                    return Vec::new();
-                }
-                content::target_cells_in(skill, &self.b, (x, y), id, health, mana, self.rules(side))
-            })
-            .unwrap_or_default();
+                return Vec::new();
+            }
+            content::target_cells_in(skill, &self.b, target, hero, hp, mp, rules)
+        });
+        let mut swap_targets = Vec::new();
+        let mut column_preview = None;
         if !show_moves
-            && (self.targeting.is_none()
-                || self
-                    .targeting
-                    .is_some_and(|s| content::skill_profile(s, self.rules(false)).force_move))
+            && (self.targeting.is_none() || self.force_swap_target().is_some())
             && !self.enemy_turn
             && !self.action_done
+            && !self.paused
+            && !frame.block_input
+            && !self.presentation.busy()
+            && self.pending.is_empty()
         {
-            if let Some(a) = self.selected {
-                if frame.pointer.x >= 256.
-                    && frame.pointer.x < 768.
-                    && frame.pointer.y >= 110.
-                    && frame.pointer.y < 622.
-                {
-                    let c = (
-                        ((frame.pointer.x - 256.) / 64.) as usize,
-                        ((frame.pointer.y - 110.) / 64.) as usize,
-                    );
-                    let mut copy = self.b;
-                    if board::hero_swap_in(&mut copy, a, c, self.hero_id, self.board_mechanics) {
-                        preview_cells = self.board_mechanics.matches(&copy);
-                    }
-                    if content::movement_profile(self.hero_id).columns
-                        && board::adjacent(a, c, self.hero_id)
-                        && a.1 == c.1
-                    {
-                        for y in 0..N {
-                            for x in [a.0, c.0] {
-                                outline(
-                                    256. + x as f32 * 64.,
-                                    110. + y as f32 * 64.,
-                                    64.,
-                                    64.,
-                                    2.,
-                                    GOLD,
-                                );
+            if let Some((x, y)) = self.selected {
+                let from = (x, y);
+                let forced =
+                    self.force_swap_target().is_some() || self.new_role_states[0].force_armed;
+                for cy in y.saturating_sub(1)..=(y + 1).min(N - 1) {
+                    for cx in x.saturating_sub(1)..=(x + 1).min(N - 1) {
+                        let to = (cx, cy);
+                        if let Some((board, prepared)) =
+                            self.player_exchange_board(from, to, forced)
+                        {
+                            swap_targets.push(to);
+                            if cursor == Some(to) {
+                                preview_cells = self.board_mechanics.matches(&board);
+                                if !prepared
+                                    && y == cy
+                                    && content::movement_profile(self.hero_id).columns
+                                {
+                                    column_preview = Some((x.min(cx), x.max(cx)));
+                                }
                             }
                         }
                     }
@@ -379,7 +350,7 @@ impl Session {
                     let color = Color::new(1., 1., 1., 1. - clear_progress);
                     let tile_size = 64. * (1. - clear_progress * 0.65);
                     if diagnostic("legacy_batches") {
-                        procedural_cell(pos.x, pos.y);
+                        procedural_cell(pos.x, pos.y, (x + y) % 2 == 1);
                     }
                     if !self.presentation.hides(x, y) {
                         draw_texture_ex(
@@ -430,6 +401,26 @@ impl Session {
         self.presentation.draw_tiles(self.tiles());
         self.draw_board_mechanics(frame);
         self.draw_reach_mask();
+        if let Some((left, right)) = column_preview {
+            for column in [left, right] {
+                outline(257. + column as f32 * 64., 111., 62., 510., 2., GOLD);
+            }
+        }
+        for (x, y) in swap_targets {
+            let px = 256. + x as f32 * 64.;
+            let py = 110. + y as f32 * 64.;
+            if cursor == Some((x, y)) {
+                outline(px + 1., py + 1., 62., 62., 3., SKYBLUE);
+            } else {
+                draw_rectangle(px + 4., py + 4., 13., 2., SKYBLUE);
+                draw_rectangle(px + 4., py + 4., 2., 13., SKYBLUE);
+                draw_rectangle(px + 47., py + 58., 13., 2., SKYBLUE);
+                draw_rectangle(px + 58., py + 47., 2., 13., SKYBLUE);
+            }
+        }
+        if let Some(cell) = rejected {
+            draw_rejected_cell(cell);
+        }
         if content::reachable_depth(self.hero_id, self.hp, self.rules(false)) < N
             && self.feedback_time > 0.
             && self.feedback == self.rejection_message(false)

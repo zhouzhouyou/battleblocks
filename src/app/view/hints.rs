@@ -64,7 +64,7 @@ impl Session {
                 presentation::draw_move_hint(
                     a,
                     c,
-                    hint_actor == 0 && !self.armed && a.1 == c.1,
+                    content::movement_profile(hint_actor).columns && !self.armed && a.1 == c.1,
                     i + 1,
                     focused_hint == Some(i),
                 );
@@ -104,49 +104,47 @@ impl Session {
                 hints_rect.y,
                 hints_rect.w,
                 hints_rect.h,
-                Color::new(0.10, 0.17, 0.23, 1.),
+                UI_SURFACE,
             );
             outline(
                 hints_rect.x,
                 hints_rect.y,
                 hints_rect.w,
                 hints_rect.h,
-                2.,
-                if show_moves { GOLD } else { GRAY },
+                1.,
+                if show_moves { UI_FOCUS } else { UI_EDGE },
             );
             let heading = tr_key(self.zh, "ui.hints.draw_hints.moves_hold_h");
             label(
                 heading,
                 hints_rect.x + 8.,
-                hints_rect.y + 19.,
+                hints_rect.y + if show_moves { 19. } else { 29. },
                 fit_size(heading, 16., hints_rect.w - 16.),
                 if self.hints_ready(frame) {
-                    SKYBLUE
+                    UI_FOCUS
                 } else {
-                    GRAY
+                    UI_SECONDARY
                 },
             );
-            let detail = if show_moves {
-                format!(
-                    "{} · {} {}",
-                    if self.zh {
-                        HEROES[hint_actor].zh
-                    } else {
-                        HEROES[hint_actor].en
-                    },
-                    legal_hints.len(),
-                    tr_key(self.zh, "ui.hints.draw_hints.moves")
-                )
-            } else {
-                tr_key(self.zh, "ui.hints.draw_hints.hover_to_list_click_to_play").to_string()
-            };
-            label(
-                &detail,
-                hints_rect.x + 8.,
-                hints_rect.y + 36.,
-                13.,
-                if show_moves { GOLD } else { GRAY },
-            );
+            if show_moves {
+                let name = if self.zh {
+                    HEROES[hint_actor].zh
+                } else {
+                    HEROES[hint_actor].en
+                };
+                let text = format_text(
+                    self.zh,
+                    "ui.hints.summary",
+                    &[name, &legal_hints.len().to_string()],
+                );
+                label(
+                    &text,
+                    hints_rect.x + 8.,
+                    hints_rect.y + 36.,
+                    fit_size(&text, 13., hints_rect.w - 16.),
+                    UI_SECONDARY,
+                );
+            }
         }
 
         if show_moves {

@@ -1,149 +1,84 @@
 use super::*;
 impl Session {
     pub(in crate::app) fn draw_status_tooltips(&mut self, frame: &Frame, show_moves: bool) {
-        if !self.console.open && self.interface.panel.is_none() && !self.paused && !show_moves {
-            for side in [false, true] {
-                let panel = side_panel_rect(side);
-                let id = if side { self.enemy_id } else { self.hero_id };
-                let bar = Rect::new(panel.x + 12., 124., 200., 39.);
-                if !self.awakened[side as usize] {
-                    let tx = bar.x + 200. * content::AWAKENING_LINES[id] as f32 / 100.;
-                    let cap = content::health_cap_in(
-                        id,
-                        content::Rules {
-                            awake: true,
-                            ..self.rules(side)
-                        },
-                    );
-                    let normal = content::health_cap_in(
-                        id,
-                        content::Rules {
-                            awake: false,
-                            ..self.rules(side)
-                        },
-                    );
-                    let cx = bar.x + 200. * cap as f32 / normal as f32;
-                    // Independent upper/lower lanes preserve exact values even when equal.
-                    draw_line(tx, 142., tx, 146., 1., GOLD);
-                    draw_diamond(tx, 141., 5., GOLD, true);
-                    draw_line(cx, 155., cx, 159., 1., SKYBLUE);
-                    draw_diamond(cx, 160., 4., SKYBLUE, false);
-                }
-                if bar.contains(frame.pointer) {
-                    let x = if side { 548. } else { 256. };
-                    let r = Rect::new(
-                        x,
-                        128.,
-                        220.,
-                        if self.awakened[side as usize] {
-                            98.
-                        } else {
-                            146.
-                        },
-                    );
-                    draw_rectangle(r.x, r.y, r.w, r.h, Color::from_rgba(25, 33, 46, 255));
-                    outline(r.x, r.y, r.w, r.h, 1., SKYBLUE);
-                    let line = (content::health_cap_in(
-                        id,
-                        content::Rules {
-                            awake: false,
-                            ..self.rules(side)
-                        },
-                    ) * content::AWAKENING_LINES[id]
-                        / 100)
-                        .to_string();
-                    let threshold = content::AWAKENING_LINES[id].to_string();
-                    let cap = content::health_cap_in(
-                        id,
-                        content::Rules {
-                            awake: true,
-                            ..self.rules(side)
-                        },
+        if self.console.open
+            || self.interface.panel.is_some()
+            || self.paused
+            || show_moves
+            || self.targeting.is_some()
+        {
+            return;
+        }
+        for side in [false, true] {
+            let hp_bar = battle_resource_bar(side, false);
+            let mp_bar = battle_resource_bar(side, true);
+            let hit = |bar: Rect| {
+                Rect::new(bar.x, bar.y - 22., bar.w, bar.h + 22.).contains(frame.pointer)
+            };
+            if !hit(hp_bar) && !hit(mp_bar) {
+                continue;
+            }
+
+            let id = if side { self.enemy_id } else { self.hero_id };
+            let rules = self.rules(side);
+            let normal = content::Rules {
+                awake: false,
+                ..rules
+            };
+            let awakened = content::Rules {
+                awake: true,
+                ..rules
+            };
+            let text = if hit(hp_bar) {
+                let normal_cap = content::health_cap_in(id, normal);
+                let awake_cap = content::health_cap_in(id, awakened);
+                if rules.awake {
+                    format_text(self.zh, "hero.current_hp_cap", &[&awake_cap.to_string()])
+                } else {
+                    let percent = content::AWAKENING_LINES[id];
+                    format_text(
+                        self.zh,
+                        "hero.awakening_overlay",
+                        &[
+                            &(normal_cap * percent / 100).to_string(),
+                            &percent.to_string(),
+                            &awake_cap.to_string(),
+                            &(awake_cap * 100 / normal_cap).to_string(),
+                            content::awakening_effect(id, self.zh),
+                        ],
                     )
-                    .to_string();
-                    let cap_percent = (content::health_cap_in(
-                        id,
-                        content::Rules {
-                            awake: true,
-                            ..self.rules(side)
-                        },
-                    ) * 100
-                        / content::health_cap_in(
-                            id,
-                            content::Rules {
-                                awake: false,
-                                ..self.rules(side)
-                            },
-                        ))
-                    .to_string();
-                    let text = if self.awakened[side as usize] {
-                        crate::format_text(self.zh, "hero.current_hp_cap", &[&cap])
-                    } else {
-                        let effect = content::awakening_effect(id, self.zh);
-                        crate::format_text(
-                            self.zh,
-                            "hero.awakening_overlay",
-                            &[&line, &threshold, &cap, &cap_percent, effect],
-                        )
-                    };
-                    for (i, line) in wrap_preview_text(&text, 14.).iter().enumerate() {
-                        label(line, x + 10., 150. + i as f32 * 18., 14., GOLD);
-                    }
                 }
-                if content::mana_cap_in(
-                    id,
-                    content::Rules {
-                        awake: false,
-                        ..self.rules(side)
-                    },
-                ) < content::mana_cap_in(
-                    id,
-                    content::Rules {
-                        awake: true,
-                        ..self.rules(side)
-                    },
-                ) && !self.awakened[side as usize]
-                    && Rect::new(panel.x + 12., 165., 200., 30.).contains(frame.pointer)
-                {
-                    let x = if side { 548. } else { 256. };
-                    draw_rectangle(x, 176., 220., 64., Color::from_rgba(25, 33, 46, 255));
-                    label(
-                        &crate::format_text(
-                            self.zh,
-                            "hero.mana_locked",
-                            &[&content::mana_cap_in(
-                                id,
-                                content::Rules {
-                                    awake: false,
-                                    ..self.rules(side)
-                                },
-                            )
-                            .to_string()],
-                        ),
-                        x + 10.,
-                        199.,
-                        16.,
-                        SKYBLUE,
-                    );
-                    label(
-                        &crate::format_text(
-                            self.zh,
-                            "hero.mana_unlocks",
-                            &[&content::mana_cap_in(
-                                id,
-                                content::Rules {
-                                    awake: true,
-                                    ..self.rules(side)
-                                },
-                            )
-                            .to_string()],
-                        ),
-                        x + 10.,
-                        223.,
-                        15.,
-                        GOLD,
-                    );
+            } else {
+                let before = content::mana_cap_in(id, normal);
+                let after = content::mana_cap_in(id, awakened);
+                if !rules.awake && before < after {
+                    format_text(
+                        self.zh,
+                        "hero.mana_cap_tooltip",
+                        &[&before.to_string(), &after.to_string()],
+                    )
+                } else {
+                    format_text(
+                        self.zh,
+                        "hero.mana_cap_basic",
+                        &[&content::mana_cap_in(id, rules).to_string()],
+                    )
                 }
+            };
+            let width = hp_bar.w;
+            let lines = wrap_label_text(&text, 15., width - 20.);
+            let r = Rect::new(hp_bar.x, 199., width, 24. + lines.len() as f32 * 20.);
+            flush_labels();
+            draw_rectangle(r.x, r.y, r.w, r.h, Color::from_rgba(16, 23, 34, 255));
+            outline(r.x, r.y, r.w, r.h, 1., Color::from_rgba(83, 105, 130, 255));
+            for (i, line) in lines.iter().enumerate() {
+                label(
+                    line,
+                    r.x + 10.,
+                    r.y + 23. + i as f32 * 20.,
+                    15.,
+                    if i == 0 { WHITE } else { LIGHTGRAY },
+                );
             }
         }
     }
@@ -489,7 +424,7 @@ impl Session {
             && self.targeting.is_none()
             && board::hero_options(&self.b, self.hero_id).is_empty()
         {
-            let rect = reroll_rect();
+            let rect = reroll_rect(self.rogue.is_some());
             draw_rectangle(
                 rect.x,
                 rect.y,
@@ -498,14 +433,15 @@ impl Session {
                 Color::new(0.18, 0.24, 0.30, 1.),
             );
             outline(rect.x, rect.y, rect.w, rect.h, 2., GOLD);
+            let text = tr_key(
+                self.zh,
+                "ui.overlays.draw_reroll.no_swaps_cast_a_skill_reroll_f2",
+            );
             label(
-                tr_key(
-                    self.zh,
-                    "ui.overlays.draw_reroll.no_swaps_cast_a_skill_reroll_f2",
-                ),
+                text,
                 rect.x + 12.,
                 rect.y + 25.,
-                19.,
+                fit_size(text, 19., rect.w - 24.),
                 GOLD,
             );
         }
@@ -544,12 +480,17 @@ impl Session {
             ui::draw_game_over_buttons(self.zh, frame.pointer);
         }
         if self.paused {
-            ui::draw_pause(self.zh, self.difficulty, frame.pointer);
+            ui::draw_pause(
+                self.zh,
+                self.difficulty,
+                self.rogue.is_some(),
+                frame.pointer,
+            );
         }
         self.draw_roguelike_battle(frame);
         self.interface
             .draw_panel(self.zh, self.muted, self.tiles(), frame.pointer);
-        self.draw_rogue_exit(frame.pointer);
+        self.draw_rogue_dialog(frame.pointer);
         self.console.draw();
         flush_labels();
         set_default_camera();

@@ -1,8 +1,10 @@
+use super::planning::PlanAction;
 use super::*;
 use content::roguelike::{
-    BountyKind, BountyModifier, Evolution, Group, Kind, Offer, Perk, PerkStrength, Phase, Run,
-    Tree, CHAPTER_SIZE, ENCOUNTERS, EVOLUTION_REQUIREMENT, KEY_BLAST, KEY_HEALING, KEY_MANA,
-    KEY_SOLID, SHOP_PERK_PRICE,
+    Bounty, BountyKind, BountyModifier, Contract, EventOutcome, Evolution, Group, Kind, Offer,
+    Perk, PerkStrength, Phase, RouteChoice, Run, Tree, CHAPTER_SIZE, EVOLUTION_REQUIREMENT,
+    HEAL_POTION_AMOUNT, KEY_BLAST, KEY_HEALING, KEY_MANA, KEY_SOLID, LAYERS, MANA_POTION_AMOUNT,
+    SHOP_PERK_PRICE, SHOP_POTION_PRICE,
 };
 fn daily_seed() -> u64 {
     (macroquad::miniquad::date::now() as u64 / 86_400).max(1)
@@ -10,9 +12,9 @@ fn daily_seed() -> u64 {
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::new(x, y, w, h)
 }
-const INK: Color = Color::from_rgba(15, 21, 31, 255);
-const PANEL: Color = Color::from_rgba(23, 32, 45, 255);
-const EDGE: Color = Color::from_rgba(55, 72, 92, 255);
+const INK: Color = UI_CANVAS;
+const PANEL: Color = UI_SURFACE;
+const EDGE: Color = UI_EDGE;
 const MUTED: Color = Color::from_rgba(170, 188, 207, 255);
 const BRASS: Color = Color::from_rgba(247, 208, 124, 255);
 const BUILD_GROUPS: [Group; 6] = [
@@ -23,28 +25,42 @@ const BUILD_GROUPS: [Group; 6] = [
     Group::Neutral,
     Group::Cross(0),
 ];
-const EXIT_PANEL: Rect = Rect::new(252., 236., 520., 242.);
-const EXIT_DANGER: Color = Color::from_rgba(255, 153, 142, 255);
+const DIALOG_PANEL: Rect = Rect::new(252., 236., 520., 242.);
+const DANGER: Color = Color::from_rgba(255, 153, 142, 255);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ExitChoice {
-    Stay,
-    Leave,
+pub(super) enum RunStart {
+    Random,
+    Daily,
 }
-impl ExitChoice {
-    fn button(self) -> Rect {
-        let x = match self {
-            Self::Stay => EXIT_PANEL.x + 26.,
-            Self::Leave => EXIT_PANEL.x + 266.,
-        };
-        rect(x, EXIT_PANEL.bottom() - 70., 228., 46.)
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DialogAction {
+    Leave,
+    Replace(RunStart),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct RogueDialog {
+    action: DialogAction,
+    confirm_focused: bool,
+}
+impl RogueDialog {
+    fn new(action: DialogAction) -> Self {
+        Self {
+            action,
+            confirm_focused: false,
+        }
     }
 
-    fn other(self) -> Self {
-        match self {
-            Self::Stay => Self::Leave,
-            Self::Leave => Self::Stay,
-        }
+    fn button(confirm: bool) -> Rect {
+        let offset = if confirm { 266. } else { 26. };
+        rect(
+            DIALOG_PANEL.x + offset,
+            DIALOG_PANEL.bottom() - 70.,
+            228.,
+            46.,
+        )
     }
 }
 
@@ -116,42 +132,65 @@ fn action(i: usize) -> Rect {
 fn card(i: usize) -> Rect {
     rect(64. + i as f32 * 310., 205., 290., 330.)
 }
-fn route_card(column: usize, row: usize) -> Rect {
-    rect(
-        64. + column as f32 * 310.,
-        205. + row as f32 * 220.,
-        290.,
-        206.,
-    )
+fn route_card(column: usize) -> Rect {
+    rect(64. + column as f32 * 310., 205., 290., 300.)
 }
-fn route_card_action(card: Rect) -> Rect {
-    rect(card.x + 1., card.bottom() - 33., card.w - 2., 32.)
+fn draw_route_card(r: Rect, hovered: bool) {
+    surface(r, BRASS, hovered, false);
+    fill(
+        rect(r.x + 1., r.y + 1., r.w - 2., 79.),
+        blend(PANEL, MUTED, 0.08),
+    );
+    fill(rect(r.x + 16., r.y + 80., r.w - 32., 1.), EDGE);
 }
-fn bounty_card(i: usize, count: usize) -> Rect {
-    route_card(if count == 1 { 1 } else { i }, 0)
+
+fn draw_route_action(r: Rect, text: &str, hovered: bool) {
+    let footer = rect(r.x + 1., r.bottom() - 45., r.w - 2., 44.);
+    fill(
+        footer,
+        blend(PANEL, BRASS, if hovered { 0.22 } else { 0.09 }),
+    );
+    fill(
+        rect(footer.x, footer.y, footer.w, 1.),
+        if hovered { BRASS } else { EDGE },
+    );
+    label_centered(
+        text,
+        footer.center().x,
+        footer.y + 29.,
+        fit_size(text, 18., footer.w - 24.),
+        BRASS,
+    );
 }
-fn room_card(is_shop: bool, bounty_count: usize) -> Rect {
-    if bounty_count == 1 {
-        route_card(if is_shop { 0 } else { 2 }, 0)
-    } else {
-        route_card(usize::from(!is_shop), 1)
-    }
-}
+
 fn event_option(i: usize) -> Rect {
     rect(64. + i as f32 * 464., 288., 446., 140.)
 }
 fn build_button() -> Rect {
     rect(64., 654., 214., 44.)
 }
-const ROGUE_NEW: Rect = Rect::new(20., 580., 125., 34.);
-const ROGUE_CONTINUE: Rect = Rect::new(151., 580., 95., 34.);
-const ROGUE_DAILY: Rect = Rect::new(20., 540., 125., 34.);
+const ROGUE_ENTRY: Rect = Rect::new(548., 16., 324., 84.);
+
+fn rogue_entry_button(i: usize, has_save: bool) -> Rect {
+    let count = if has_save { 3. } else { 2. };
+    let width = (ROGUE_ENTRY.w - 16. - (count - 1.) * 6.) / count;
+    rect(
+        ROGUE_ENTRY.x + 8. + i as f32 * (width + 6.),
+        ROGUE_ENTRY.y + 32.,
+        width,
+        44.,
+    )
+}
 
 fn potion_rect(i: usize) -> Rect {
-    rect(265. + i as f32 * 165., 648., 155., 28.)
+    rect(256. + i as f32 * 65., 672., 59., 44.)
 }
 fn combat(i: usize) -> Rect {
-    rect(265. + i as f32 * 145., 683., 138., 30.)
+    [
+        rect(451., 672., 105., 44.),
+        rect(700., 672., 68., 44.),
+        rect(562., 672., 132., 44.),
+    ][i]
 }
 fn shop_offer(i: usize) -> Rect {
     rect(512., 247. + i as f32 * 80., 444., 74.)
@@ -161,6 +200,36 @@ fn shop_reroll() -> Rect {
 }
 fn shop_potion(i: usize) -> Rect {
     rect(512. + i as f32 * 150., 551., 144., 48.)
+}
+
+fn entry_health(run: &Run, hero: usize) -> (i32, i32) {
+    let cap = content::health_cap_in(
+        hero,
+        content::Rules {
+            construction: run.construction(),
+            ..Default::default()
+        },
+    );
+    let hp = (i64::from(run.hp) * i64::from(cap) / i64::from(run.hp_cap.max(1)))
+        .clamp(1, i64::from(cap));
+    (hp as i32, cap)
+}
+
+fn enemy_intel(bounty: Bounty, construction: content::roguelike::Construction) -> (i32, i32, i32) {
+    let rules = content::Rules {
+        construction,
+        ..Default::default()
+    };
+    let hp = content::health_cap_in(bounty.hero, rules);
+    let cap = content::mana_cap_in(bounty.hero, rules);
+    let starting_mana = if construction.keys() & KEY_MANA != 0 {
+        80
+    } else if bounty.modifier == BountyModifier::EnemyMana {
+        40
+    } else {
+        0
+    };
+    (hp, cap, starting_mana.min(cap))
 }
 
 fn surface(r: Rect, accent: Color, hovered: bool, selected: bool) {
@@ -217,6 +286,160 @@ fn control(r: Rect, text: &str, p: Vec2, enabled: bool, accent: Color, primary: 
 
 fn button(r: Rect, text: &str, p: Vec2, enabled: bool) {
     control(r, text, p, enabled, WHITE, false);
+}
+
+#[derive(Clone, Copy)]
+enum Badge {
+    Heal,
+    Mana,
+    Cooldown,
+    Gold,
+    Hourglass,
+}
+
+const POTION_BADGES: [Badge; 3] = [Badge::Heal, Badge::Mana, Badge::Cooldown];
+const POTION_INFO: [&str; 3] = [
+    "rogue.potion.detail.hp",
+    "rogue.potion.detail.mp",
+    "rogue.potion.detail.cooldown",
+];
+
+impl Badge {
+    fn draw(self, at: Vec2, pixel: f32, enabled: bool) {
+        let (rows, accent): ([&str; 11], Color) = match self {
+            Self::Heal => (
+                [
+                    "...###.....",
+                    "...#o#.....",
+                    "...###.....",
+                    "..#xxx#....",
+                    ".#xxxxx#...",
+                    ".#xx+xx#...",
+                    ".#x+++x#...",
+                    ".#xx+xx#...",
+                    ".#xxxxx#...",
+                    "..#####....",
+                    "...........",
+                ],
+                GREEN,
+            ),
+            Self::Mana => (
+                [
+                    "....###....",
+                    "....#o#....",
+                    "....###....",
+                    "...#xxx#...",
+                    "...#x+x#...",
+                    "...#+++##..",
+                    "..#x+++x#..",
+                    "..#xx+xx#..",
+                    "...#xxx#...",
+                    "....###....",
+                    "...........",
+                ],
+                SKYBLUE,
+            ),
+            Self::Cooldown => (
+                [
+                    "....####...",
+                    "....#oo#...",
+                    "....####...",
+                    "..##xxxx##.",
+                    ".#x+++xxxx#",
+                    ".#xx++x+xx#",
+                    ".#x+xxx+xx#",
+                    ".#xx+++xxx#",
+                    "..#xxxxxx#.",
+                    "...######..",
+                    "...........",
+                ],
+                PURPLE,
+            ),
+            Self::Gold => (
+                [
+                    "...........",
+                    "...#####...",
+                    "..#+++++#..",
+                    ".#+xxxxx+#.",
+                    ".#+x+++xx#.",
+                    ".#+xx+xxx#.",
+                    ".#+x+++xx#.",
+                    ".#xxxxxxx#.",
+                    "..#xxxxx#..",
+                    "...#####...",
+                    "...........",
+                ],
+                GOLD,
+            ),
+            Self::Hourglass => (
+                [
+                    ".#########.",
+                    ".#+++++++#.",
+                    "..#xxxx+#..",
+                    "...#xx+#...",
+                    "....#+#....",
+                    "....#x#....",
+                    "...#x+x#...",
+                    "..#x+++x#..",
+                    ".#+++++++#.",
+                    ".#########.",
+                    "...........",
+                ],
+                GOLD,
+            ),
+        };
+        let origin = (at - vec2(5.5, 5.5) * pixel).round();
+        for (y, row) in rows.iter().enumerate() {
+            for (x, mark) in row.bytes().enumerate() {
+                let color = match mark {
+                    b'#' => blend(INK, accent, 0.32),
+                    b'o' => BRASS,
+                    b'x' => blend(PANEL, accent, 0.65),
+                    b'+' => blend(accent, WHITE, 0.62),
+                    _ => continue,
+                };
+                fill(
+                    rect(
+                        origin.x + x as f32 * pixel,
+                        origin.y + y as f32 * pixel,
+                        pixel,
+                        pixel,
+                    ),
+                    if enabled {
+                        color
+                    } else {
+                        blend(PANEL, color, 0.55)
+                    },
+                );
+            }
+        }
+    }
+}
+
+fn potion_detail(zh: bool, i: usize) -> String {
+    let amount = [HEAL_POTION_AMOUNT, MANA_POTION_AMOUNT, 0][i].to_string();
+    format_text(zh, POTION_INFO[i], &[&amount])
+}
+
+fn detail_panel(r: Rect, detail: &str, reason: Option<&str>) {
+    flush_labels();
+    surface(r, BRASS, false, false);
+    label(
+        detail,
+        r.x + 10.,
+        r.y + 20.,
+        fit_size(detail, 16., r.w - 20.),
+        WHITE,
+    );
+    if let Some(reason) = reason {
+        label(
+            reason,
+            r.x + 10.,
+            r.y + 38.,
+            fit_size(reason, 14., r.w - 20.),
+            ORANGE,
+        );
+    }
 }
 
 fn primary(r: Rect, text: &str, p: Vec2) {
@@ -333,6 +556,43 @@ fn offered_perk_title(run: &Run, perk: Perk, zh: bool) -> String {
 fn offered_perk_effect(run: &Run, perk: Perk, zh: bool) -> String {
     let current = (run.rank(perk.kind) > 0).then(|| run.perk_strength(perk.kind));
     perk_effect_text(perk.kind, current, run.preview_perk(perk), zh)
+}
+fn offered_perk_lines(run: &Run, perk: Perk, zh: bool) -> (String, String) {
+    let effect = offered_perk_effect(run, perk, zh);
+    let (first, rest) = effect.split_once('|').unwrap_or((&effect, ""));
+    if perk.kind == Kind::Radius {
+        let radius = |construction| {
+            content::skill_profile(
+                content::Skill::HeavySlingshot,
+                content::Rules {
+                    construction,
+                    ..Default::default()
+                },
+            )
+            .projectile?
+            .explosion
+            .map(|blast| format!("{:.2}", blast.radius))
+        };
+        if let Some(after) = radius(run.preview_construction(perk)) {
+            let summary = if let Some(before) = radius(run.construction()) {
+                format_text(zh, "rogue.radius.change", &[&before, &after])
+            } else {
+                format_text(zh, "rogue.radius.total", &[&after])
+            };
+            return (
+                summary,
+                if radius(run.construction()).is_none() {
+                    first.into()
+                } else {
+                    String::new()
+                },
+            );
+        }
+    }
+    if perk.kind == Kind::BlastYield && !rest.is_empty() {
+        return (rest.into(), first.into());
+    }
+    (first.into(), rest.into())
 }
 fn build_stats(run: &Run, group: Group, zh: bool) -> Option<String> {
     let rules = content::Rules {
@@ -689,7 +949,7 @@ impl Session {
         self.clear_rogue_save();
         self.hero_id = content::SLINGSHOT_USER;
         self.rogue_upgrade = None;
-        self.rogue_exit = None;
+        self.rogue_dialog = None;
         self.rogue_build_tab = 0;
         self.rogue = Some(Run::with_heat(
             seed,
@@ -712,7 +972,7 @@ impl Session {
         self.hero_id = content::SLINGSHOT_USER;
         self.rogue_heat = run.heat;
         self.rogue_upgrade = None;
-        self.rogue_exit = None;
+        self.rogue_dialog = None;
         self.rogue_build_tab = usize::from(run.firepower_focus() == Tree::Blast);
         self.rogue = Some(run);
         self.choosing = false;
@@ -752,20 +1012,21 @@ impl Session {
     }
     fn rogue_start_battle(&mut self, index: usize) {
         self.rogue_upgrade = None;
-        let (bounty, build, enemy_build, hp, cap, seed) = {
+        let (bounty, build, enemy_build, hp, seed) = {
             let run = self.rogue.as_mut().unwrap();
-            if run.phase != Phase::Route || index >= run.bounties.len() {
+            if run.phase != Phase::Route {
                 return;
             }
-            let bounty = run.bounties[index];
+            let Some(&bounty) = run.bounties.get(index) else {
+                return;
+            };
             run.bounty = Some(bounty);
             run.phase = Phase::Battle;
             (
                 bounty,
                 run.construction(),
                 run.enemy_construction(bounty),
-                run.hp,
-                run.hp_cap,
+                entry_health(run, self.hero_id).0,
                 run.battle_seed(),
             )
         };
@@ -775,74 +1036,75 @@ impl Session {
         self.reset_battle();
         self.new_role_states[0].construction = build;
         self.new_role_states[1].construction = enemy_build;
-        let next_cap = content::health_cap_in(self.hero_id, self.rules(false));
-        self.hp = (hp * next_cap / cap.max(1)).clamp(1, next_cap);
-        self.enemy = content::health_cap_in(self.enemy_id, self.rules(true));
+        self.hp = hp;
+        let (enemy_hp, _, enemy_mp) = enemy_intel(bounty, enemy_build);
+        self.enemy = enemy_hp;
         let player_start = if build.keys() & KEY_MANA != 0 { 80 } else { 40 };
         self.mp = player_start.min(content::mana_cap_in(self.hero_id, self.rules(false)));
-        let enemy_mana = self.new_role_states[1].construction.keys() & KEY_MANA != 0;
-        self.enemy_mp = if enemy_mana {
-            80.min(content::mana_cap_in(self.enemy_id, self.rules(true)))
-        } else if bounty.modifier == BountyModifier::EnemyMana {
-            40.min(content::mana_cap_in(self.enemy_id, self.rules(true)))
-        } else {
-            0
-        };
+        self.enemy_mp = enemy_mp;
         self.note = "rogue.battle_note";
     }
-    fn rogue_potions_visible(&self) -> bool {
-        let locked = self
-            .rogue
-            .as_ref()
-            .and_then(|r| r.bounty)
-            .is_some_and(|b| b.modifier == BountyModifier::NoPotions);
-        !locked
-            && !self.hints_shown
-            && (self.targeting.is_some() || !board::hero_options(&self.b, self.hero_id).is_empty())
-    }
-    fn rogue_potion_available(&self, i: usize) -> bool {
-        let run = self.rogue.as_ref().unwrap();
-        if i >= 3
-            || run.potions[i] == 0
-            || run
-                .bounty
-                .is_some_and(|b| b.modifier == BountyModifier::NoPotions)
-            || self.enemy_turn
+    fn rogue_potion_block(&self, i: usize) -> Option<&'static str> {
+        let Some(run) = self.rogue.as_ref().filter(|r| r.phase == Phase::Battle) else {
+            return Some("rogue.potion.wait");
+        };
+        if run.potions.get(i).is_none_or(|&count| count == 0) {
+            return Some("rogue.potion.empty");
+        }
+        if self.enemy_turn {
+            return Some("rogue.potion.enemy_turn");
+        }
+        if self.paused
+            || self.console.open
+            || self.interface.panel.is_some()
             || self.hp <= 0
             || self.enemy <= 0
             || !self.pending.is_empty()
             || self.presentation.busy()
             || self.charge_damage.is_some()
         {
-            return false;
+            return Some("rogue.potion.wait");
         }
         match i {
-            0 => self.hp < content::health_cap_in(self.hero_id, self.rules(false)),
-            1 => self.mp < content::mana_cap_in(self.hero_id, self.rules(false)),
-            _ => content::skills(self.hero_id, self.awakened[0])
+            0 => (self.hp >= content::health_cap_in(self.hero_id, self.rules(false)))
+                .then_some("rogue.potion.hp_full"),
+            1 => (self.mp >= content::mana_cap_in(self.hero_id, self.rules(false)))
+                .then_some("rogue.potion.mp_full"),
+            _ => (!content::skills(self.hero_id, self.awakened[0])
                 .iter()
-                .any(|s| self.cooldowns.remaining(0, *s) > 0),
+                .any(|s| self.cooldowns.remaining(0, *s) > 0))
+            .then_some("rogue.potion.no_cooldown"),
         }
     }
-    fn rogue_potion(&mut self, i: usize) -> bool {
-        if !self.rogue_potion_available(i) {
-            return false;
-        }
-        let before = self.snapshot();
-        self.console.checkpoint(before.clone());
+    fn manual_potion_block(&self, i: usize) -> Option<&'static str> {
+        self.rogue_potion_block(i)
+            .or_else(|| self.hints_shown.then_some("rogue.potion.hints"))
+    }
+
+    fn apply_rogue_potion(&mut self, i: usize) {
         match i {
             0 | 1 => {
+                let gains = if i == 0 {
+                    (HEAL_POTION_AMOUNT, 0, 0)
+                } else {
+                    (0, 0, MANA_POTION_AMOUNT)
+                };
                 self.apply_batch_rewards_for(
-                    content::RewardBatch::gains(
-                        if i == 0 { (150, 0, 0) } else { (0, 0, 60) },
-                        0,
-                        content::EventSource::Unspecified,
-                    ),
+                    content::RewardBatch::gains(gains, 0, content::EventSource::Unspecified),
                     false,
                 );
             }
             _ => self.cooldowns.0[0].fill(0),
-        };
+        }
+    }
+
+    fn rogue_potion(&mut self, i: usize) -> bool {
+        if self.rogue_potion_block(i).is_some() {
+            return false;
+        }
+        let before = self.snapshot();
+        self.console.checkpoint(before.clone());
+        self.apply_rogue_potion(i);
         self.rogue.as_mut().unwrap().potions[i] -= 1;
         self.console
             .event("rogue_potion", &i.to_string(), &before, &self.snapshot());
@@ -853,109 +1115,147 @@ impl Session {
     }
     pub(super) fn request_selection(&mut self) {
         if self.rogue.is_some() {
-            self.rogue_exit = Some(ExitChoice::Stay);
-            if let Some(audio) = &self.audio {
-                audio.stop_speech();
-            }
+            self.open_rogue_dialog(DialogAction::Leave);
         } else {
             self.enter_selection();
             self.paused = false;
         }
     }
 
-    fn choose_rogue_exit(&mut self, choice: ExitChoice) {
-        self.rogue_exit = None;
-        if choice == ExitChoice::Leave {
-            self.save_rogue_if_needed();
-            self.enter_selection();
-            self.paused = false;
+    pub(super) fn request_rogue_start(&mut self, start: RunStart) {
+        let has_progress = match &self.rogue {
+            Some(run) => !matches!(run.phase, Phase::Victory | Phase::Defeat),
+            None => self.saved_rogue.is_some(),
+        };
+        if has_progress {
+            self.open_rogue_dialog(DialogAction::Replace(start));
+        } else {
+            self.begin_run(start);
         }
     }
 
-    pub(super) fn rogue_exit_input(&mut self, frame: &mut Frame) -> bool {
-        let Some(choice) = self.rogue_exit else {
+    fn begin_run(&mut self, start: RunStart) {
+        match start {
+            RunStart::Random => self.start_roguelike(),
+            RunStart::Daily => self.start_roguelike_seed(daily_seed()),
+        }
+    }
+
+    fn open_rogue_dialog(&mut self, action: DialogAction) {
+        self.rogue_dialog = Some(RogueDialog::new(action));
+        if let Some(audio) = &self.audio {
+            audio.stop_speech();
+        }
+    }
+
+    fn finish_rogue_dialog(&mut self, confirm: bool) {
+        let Some(dialog) = self.rogue_dialog.take() else {
+            return;
+        };
+        if confirm {
+            match dialog.action {
+                DialogAction::Leave => {
+                    self.save_rogue_if_needed();
+                    self.enter_selection();
+                    self.paused = false;
+                }
+                DialogAction::Replace(start) => self.begin_run(start),
+            }
+        }
+    }
+
+    pub(super) fn rogue_dialog_input(&mut self, frame: &mut Frame) -> bool {
+        let Some(dialog) = &mut self.rogue_dialog else {
             return false;
         };
         if frame.key(KeyCode::Escape) || frame.clicked(MouseButton::Right) {
-            self.choose_rogue_exit(ExitChoice::Stay);
+            self.finish_rogue_dialog(false);
         } else if frame.clicked(MouseButton::Left) {
-            for target in [ExitChoice::Stay, ExitChoice::Leave] {
-                if target.button().contains(frame.pointer) {
-                    self.choose_rogue_exit(target);
-                    break;
-                }
+            if let Some(confirm) = [false, true]
+                .into_iter()
+                .find(|&confirm| RogueDialog::button(confirm).contains(frame.pointer))
+            {
+                self.finish_rogue_dialog(confirm);
             }
-        } else if frame.key(KeyCode::Tab) || frame.key(KeyCode::Left) || frame.key(KeyCode::Right) {
-            self.rogue_exit = Some(choice.other());
+        } else if frame.key(KeyCode::Tab) {
+            dialog.confirm_focused = !dialog.confirm_focused;
+        } else if frame.key(KeyCode::Left) {
+            dialog.confirm_focused = false;
+        } else if frame.key(KeyCode::Right) {
+            dialog.confirm_focused = true;
         } else if frame.key(KeyCode::Enter) || frame.key(KeyCode::KpEnter) {
-            self.choose_rogue_exit(choice);
+            let confirm = dialog.confirm_focused;
+            self.finish_rogue_dialog(confirm);
         }
         frame.ui_consumed = true;
         frame.block_input = true;
         true
     }
 
-    pub(super) fn draw_rogue_exit(&self, pointer: Vec2) {
-        let Some(choice) = self.rogue_exit else {
+    pub(super) fn draw_rogue_dialog(&self, pointer: Vec2) {
+        let Some(dialog) = self.rogue_dialog else {
             return;
         };
-        let phase = self.rogue.as_ref().map(|run| run.phase);
-        let message = match phase {
-            Some(Phase::Battle) => "rogue.exit.battle",
-            Some(Phase::Victory | Phase::Defeat) => "rogue.exit.finished",
-            _ => "rogue.exit.saved",
+        let (title, message, cancel, confirm) = match dialog.action {
+            DialogAction::Leave => {
+                let message = match self.rogue.as_ref().map(|run| run.phase) {
+                    Some(Phase::Battle) => "rogue.exit.battle",
+                    Some(Phase::Victory | Phase::Defeat) => "rogue.exit.finished",
+                    _ => "rogue.exit.saved",
+                };
+                ("rogue.exit.title", message, "rogue.exit.stay", "build.exit")
+            }
+            DialogAction::Replace(start) => (
+                "rogue.replace.title",
+                "rogue.replace.message",
+                "rogue.replace.keep",
+                match start {
+                    RunStart::Random => "rogue.replace.new",
+                    RunStart::Daily => "rogue.replace.daily",
+                },
+            ),
         };
         flush_labels();
         fill(ui::CANVAS, Color::new(0., 0., 0., 0.77));
-        fill(EXIT_PANEL, PANEL);
+        fill(DIALOG_PANEL, PANEL);
         outline(
-            EXIT_PANEL.x,
-            EXIT_PANEL.y,
-            EXIT_PANEL.w,
-            EXIT_PANEL.h,
+            DIALOG_PANEL.x,
+            DIALOG_PANEL.y,
+            DIALOG_PANEL.w,
+            DIALOG_PANEL.h,
             1.,
             EDGE,
         );
-        let x = EXIT_PANEL.x + 26.;
-        label(
-            tr_key(self.zh, "rogue.exit.title"),
-            x,
-            EXIT_PANEL.y + 45.,
-            28.,
-            WHITE,
-        );
+        let x = DIALOG_PANEL.x + 26.;
+        label(tr_key(self.zh, title), x, DIALOG_PANEL.y + 45., 28., WHITE);
         flow_text(
             tr_key(self.zh, message),
             x,
-            EXIT_PANEL.y + 81.,
-            EXIT_PANEL.w - 52.,
+            DIALOG_PANEL.y + 81.,
+            DIALOG_PANEL.w - 52.,
             19.,
             MUTED,
         );
-        primary(
-            ExitChoice::Stay.button(),
-            tr_key(self.zh, "rogue.exit.stay"),
-            pointer,
-        );
+        primary(RogueDialog::button(false), tr_key(self.zh, cancel), pointer);
         control(
-            ExitChoice::Leave.button(),
-            tr_key(self.zh, "build.exit"),
+            RogueDialog::button(true),
+            tr_key(self.zh, confirm),
             pointer,
             true,
-            EXIT_DANGER,
+            DANGER,
             false,
         );
-        let focus = choice.button();
+        let focus = RogueDialog::button(dialog.confirm_focused);
         outline(
             focus.x - 3.,
             focus.y - 3.,
             focus.w + 6.,
             focus.h + 6.,
             1.,
-            if choice == ExitChoice::Stay {
-                BRASS
+            if dialog.confirm_focused {
+                DANGER
             } else {
-                EXIT_DANGER
+                BRASS
             },
         );
     }
@@ -965,8 +1265,12 @@ impl Session {
             return;
         }
         if let Some(run) = &mut self.rogue {
-            if matches!(run.phase, Phase::Build | Phase::Shop) {
-                run.next_route();
+            match run.phase {
+                Phase::Build => run.next_route(),
+                Phase::Shop => {
+                    run.leave_shop();
+                }
+                _ => {}
             }
         }
     }
@@ -980,6 +1284,9 @@ impl Session {
             return false;
         }
         if self.rogue.as_ref().unwrap().phase == Phase::Battle {
+            if self.rogue_dialog.is_some() {
+                return false;
+            }
             if self.hp == 0 || self.enemy == 0 {
                 let cap = content::health_cap_in(self.hero_id, self.rules(false));
                 let run = self.rogue.as_mut().unwrap();
@@ -1003,6 +1310,7 @@ impl Session {
                 frame.block_input = true;
             } else {
                 if !self.paused
+                    && !self.console.open
                     && self.interface.panel.is_none()
                     && frame.clicked(MouseButton::Left)
                 {
@@ -1014,9 +1322,15 @@ impl Session {
                         self.interface.battle_speed = (self.interface.battle_speed + 1) % 3;
                         frame.block_input = true;
                     }
+                    if combat(2).contains(frame.pointer) && self.rogue.as_ref().unwrap().auto {
+                        self.rogue.as_mut().unwrap().auto_potions ^= true;
+                        frame.block_input = true;
+                    }
                     for i in 0..3 {
-                        if self.rogue_potions_visible() && potion_rect(i).contains(frame.pointer) {
-                            self.rogue_potion(i);
+                        if potion_rect(i).contains(frame.pointer) {
+                            if self.manual_potion_block(i).is_none() {
+                                self.rogue_potion(i);
+                            }
                             frame.block_input = true;
                         }
                     }
@@ -1089,7 +1403,7 @@ impl Session {
     }
 
     fn rogue_click(&mut self, p: Vec2) {
-        if self.console.open || self.interface.panel.is_some() || self.rogue_exit.is_some() {
+        if self.console.open || self.interface.panel.is_some() || self.rogue_dialog.is_some() {
             return;
         }
         if action(3).contains(p) {
@@ -1128,17 +1442,24 @@ impl Session {
                 }
             }
             Phase::Route => {
-                if let Some(i) = (0..run.bounties.len())
-                    .find(|&i| bounty_card(i, run.bounties.len()).contains(p))
-                {
-                    self.rogue_start_battle(i);
-                } else if room_card(true, run.bounties.len()).contains(p) {
-                    run.open_shop();
-                } else if room_card(false, run.bounties.len()).contains(p) {
-                    run.open_event();
-                } else if build_button().contains(p) {
-                    self.rogue_build_tab = usize::from(run.firepower_focus() == Tree::Blast);
-                    run.phase = Phase::Build;
+                let choice = run
+                    .route_choices()
+                    .into_iter()
+                    .enumerate()
+                    .find_map(|(column, choice)| choice.filter(|_| route_card(column).contains(p)));
+                match choice {
+                    Some(RouteChoice::Bounty(index)) => self.rogue_start_battle(index),
+                    Some(RouteChoice::Shop) => {
+                        run.open_shop();
+                    }
+                    Some(RouteChoice::Event) => {
+                        run.open_event();
+                    }
+                    None if build_button().contains(p) => {
+                        self.rogue_build_tab = usize::from(run.firepower_focus() == Tree::Blast);
+                        run.phase = Phase::Build;
+                    }
+                    None => {}
                 }
             }
             Phase::Event => {
@@ -1158,7 +1479,7 @@ impl Session {
                 } else if let Some(i) = (0..3).find(|&i| shop_potion(i).contains(p)) {
                     run.buy_potion(i);
                 } else if action(2).contains(p) {
-                    run.next_route();
+                    run.leave_shop();
                 }
             }
             Phase::Build => {
@@ -1228,22 +1549,17 @@ impl Session {
             }
             Phase::Route => {
                 label(tr_key(self.zh, "rogue.route"), 64., 192., 23., WHITE);
-                let count = run.bounties.len();
-                for (i, bounty) in run.bounties.iter().enumerate() {
-                    self.draw_bounty_card(run, bounty, bounty_card(i, count), frame.pointer);
+                for (column, choice) in run.route_choices().into_iter().enumerate() {
+                    let r = route_card(column);
+                    match choice {
+                        Some(RouteChoice::Bounty(index)) => {
+                            self.draw_bounty_card(run, &run.bounties[index], r, frame.pointer);
+                        }
+                        Some(RouteChoice::Shop) => self.draw_room_card(true, r, frame.pointer),
+                        Some(RouteChoice::Event) => self.draw_room_card(false, r, frame.pointer),
+                        None => {}
+                    }
                 }
-                self.draw_room_card(
-                    true,
-                    run.can_open_shop(),
-                    room_card(true, count),
-                    frame.pointer,
-                );
-                self.draw_room_card(
-                    false,
-                    !run.room_used,
-                    room_card(false, count),
-                    frame.pointer,
-                );
                 button(
                     build_button(),
                     tr_key(self.zh, "rogue.build.inspect"),
@@ -1266,15 +1582,9 @@ impl Session {
                 );
                 for i in 0..2 {
                     let r = event_option(i);
-                    let text = tr_key(self.zh, kind.option(i));
-                    control(
-                        r,
-                        text,
-                        frame.pointer,
-                        run.event_available(i),
-                        BRASS,
-                        i == 0,
-                    );
+                    if let Some((outcome, enabled)) = run.event_outcome(i) {
+                        self.draw_event_option(run, r, outcome, enabled, frame.pointer);
+                    }
                 }
             }
             Phase::Build => {
@@ -1283,7 +1593,11 @@ impl Session {
             }
             Phase::Shop => {
                 self.draw_rogue_shop(run, frame.pointer);
-                primary(action(2), tr_key(self.zh, "rogue.back"), frame.pointer);
+                primary(
+                    action(2),
+                    tr_key(self.zh, "rogue.shop.leave"),
+                    frame.pointer,
+                );
             }
             Phase::Victory | Phase::Defeat => {
                 label(
@@ -1347,7 +1661,7 @@ impl Session {
             Phase::Battle => {}
         }
         if self.rogue_upgrade.is_none()
-            && self.rogue_exit.is_none()
+            && self.rogue_dialog.is_none()
             && self.interface.panel.is_none()
             && !self.console.open
         {
@@ -1366,7 +1680,7 @@ impl Session {
             .draw_top(true, self.muted, self.paused, frame.pointer, self.zh);
         self.interface
             .draw_panel(self.zh, self.muted, self.tiles(), frame.pointer);
-        self.draw_rogue_exit(frame.pointer);
+        self.draw_rogue_dialog(frame.pointer);
         self.console.draw();
         flush_labels();
         set_default_camera();
@@ -1393,31 +1707,57 @@ impl Session {
             17.,
             BRASS,
         );
-        let chapter = (run.wins / CHAPTER_SIZE).min(ENCOUNTERS / CHAPTER_SIZE - 1);
+        if run.phase == Phase::Route {
+            let (hp, cap) = entry_health(run, self.hero_id);
+            if (hp, cap) != (run.hp, run.hp_cap) {
+                let text = format_text(
+                    self.zh,
+                    "rogue.entry_hp",
+                    &[&hp.to_string(), &cap.to_string()],
+                );
+                Badge::Heal.draw(vec2(389., 92.), 1.5, true);
+                label(&text, 405., 98., fit_size(&text, 15., 225.), GREEN);
+            }
+        }
+        let chapter = (run.stage / CHAPTER_SIZE).min(LAYERS / CHAPTER_SIZE - 1);
         let detail = format_text(
             self.zh,
             "rogue.run_detail",
             &[&run.heat.to_string(), &run.seed.to_string()],
         );
-        label(&detail, 423., 98., fit_size(&detail, 15., 522.), MUTED);
+        let detail_size = fit_size(&detail, 15., 320.);
+        label(
+            &detail,
+            960. - label_width(&detail, detail_size),
+            98.,
+            detail_size,
+            MUTED,
+        );
         let chapter_label = format_text(self.zh, "rogue.chapter", &[&(chapter + 1).to_string()]);
         label(&chapter_label, 64., 146., 17., WHITE);
         for i in 0..CHAPTER_SIZE {
             let stage = chapter * CHAPTER_SIZE + i;
             let r = rect(186. + i as f32 * 132., 124., 126., 34.);
-            let (accent, done, current) = (
-                if stage < run.wins { GREEN } else { BRASS },
-                stage < run.wins,
-                stage == run.wins,
-            );
+            let done = stage < run.stage;
+            let current = stage == run.stage;
+            let accent = if done {
+                Color::from_rgba(147, 207, 163, 255)
+            } else {
+                BRASS
+            };
             fill(
                 r,
-                blend(PANEL, accent, if current || done { 0.14 } else { 0. }),
+                blend(PANEL, accent, if current || done { 0.13 } else { 0. }),
             );
-            if current || done {
-                fill(rect(r.x, r.y + r.h - 2., r.w, 2.), accent);
+            if current {
+                outline(r.x, r.y, r.w, r.h, 1., accent);
+            } else if done {
+                let x = r.x + 12.;
+                let y = r.center().y;
+                draw_line(x - 4., y, x - 1., y + 3., 2., accent);
+                draw_line(x - 1., y + 3., x + 5., y - 4., 2., accent);
             }
-            let key = if stage == ENCOUNTERS - 1 {
+            let key = if stage == LAYERS - 1 {
                 "rogue.boss"
             } else if i == CHAPTER_SIZE - 1 {
                 "rogue.chapter_boss"
@@ -1429,25 +1769,93 @@ impl Session {
             let name = format_text(self.zh, key, &[&(stage + 1).to_string()]);
             label_centered(
                 &name,
-                r.x + r.w / 2.,
+                r.center().x + if done { 8. } else { 0. },
                 r.y + 23.,
-                fit_size(&name, 16., r.w - 12.),
+                fit_size(&name, 16., r.w - if done { 30. } else { 12. }),
                 if current || done { accent } else { MUTED },
             );
         }
     }
 
-    fn draw_bounty_card(&self, run: &Run, b: &content::roguelike::Bounty, r: Rect, pointer: Vec2) {
-        let accent = color(b.tree);
-        surface(r, accent, r.contains(pointer), false);
-        fill(
-            rect(r.x + 1., r.y + 1., r.w - 2., 80.),
-            blend(PANEL, accent, 0.13),
+    fn draw_event_option(
+        &self,
+        run: &Run,
+        r: Rect,
+        outcome: EventOutcome,
+        enabled: bool,
+        pointer: Vec2,
+    ) {
+        let (badge, key, detail) = match outcome {
+            EventOutcome::Rest { hp, cap } => (
+                Badge::Heal,
+                if cap == run.hp_cap {
+                    "rogue.event.action.heal"
+                } else {
+                    "rogue.event.action.cap"
+                },
+                format_text(
+                    self.zh,
+                    "rogue.event.preview.hp",
+                    &[
+                        &run.hp.to_string(),
+                        &run.hp_cap.to_string(),
+                        &hp.to_string(),
+                        &cap.to_string(),
+                    ],
+                ),
+            ),
+            EventOutcome::Shrine { cost } => (
+                Badge::Heal,
+                "rogue.event.action.shrine",
+                format_text(self.zh, "rogue.event.preview.shrine", &[&cost.to_string()]),
+            ),
+            EventOutcome::Gamble { cost, chance } => (
+                Badge::Gold,
+                "rogue.event.action.gamble",
+                format_text(
+                    self.zh,
+                    "rogue.event.preview.gamble",
+                    &[&cost.to_string(), &chance.to_string()],
+                ),
+            ),
+            EventOutcome::Leave => {
+                button(
+                    r,
+                    tr_key(self.zh, "rogue.event.action.leave"),
+                    pointer,
+                    true,
+                );
+                return;
+            }
+        };
+        surface(r, BRASS, enabled && r.contains(pointer), false);
+        badge.draw(vec2(r.x + 43., r.y + 68.), 4., enabled);
+        let title = tr_key(self.zh, key);
+        let x = r.x + 81.;
+        let width = r.w - 99.;
+        label(
+            title,
+            x,
+            r.y + 57.,
+            fit_size(title, 22., width),
+            if enabled { WHITE } else { MUTED },
         );
+        label(
+            &detail,
+            x,
+            r.y + 91.,
+            fit_size(&detail, 18., width),
+            if enabled { GOLD } else { MUTED },
+        );
+    }
+
+    fn draw_bounty_card(&self, run: &Run, b: &Bounty, r: Rect, pointer: Vec2) {
+        let hovered = r.contains(pointer);
+        draw_route_card(r, hovered);
         hero_thumbnail(
             self.thumbs(),
             b.hero,
-            rect(r.x + 13., r.y + 6., 54., 65.),
+            rect(r.x + 13., r.y + 8., 54., 65.),
             WHITE,
         );
         let final_boss = b.is_final_boss();
@@ -1458,61 +1866,72 @@ impl Session {
         } else {
             HEROES[b.hero].en
         };
-        let x = r.x + 75.;
-        let hero_y = if let Some(key) = bounty_label(b) {
-            label(tr_key(self.zh, key), x, r.y + 19., 13., accent);
-            r.y + 43.
-        } else {
-            r.y + 34.
-        };
-        label(hero, x, hero_y, fit_size(hero, 23., r.w - 91.), WHITE);
-        let gold = format_text(self.zh, "rogue.bounty", &[&b.gold.to_string()]);
-        label(&gold, x, r.y + 66., fit_size(&gold, 16., r.w - 91.), BRASS);
+        let (hp, cap, starting_mana) = enemy_intel(*b, run.enemy_construction(*b));
+        let title_y = r.y + if bounty_label(b).is_some() { 35. } else { 48. };
+        label(
+            hero,
+            r.x + 76.,
+            title_y,
+            fit_size(hero, 24., r.w - 92.),
+            WHITE,
+        );
+        if let Some(key) = bounty_label(b) {
+            label(tr_key(self.zh, key), r.x + 76., r.y + 60., 15., BRASS);
+        }
 
-        let intel = if final_boss {
-            let rules = content::Rules {
-                construction: run.enemy_construction(*b),
-                ..Default::default()
-            };
+        let x = r.x + 16.;
+        let w = r.w - 32.;
+        let intel = if b.hidden && !final_boss {
+            tr_key(self.zh, "rogue.hidden").to_owned()
+        } else {
             format_text(
                 self.zh,
                 "rogue.intel.final",
-                &[
-                    &content::health_cap_in(b.hero, rules).to_string(),
-                    &content::mana_cap_in(b.hero, rules).to_string(),
-                ],
-            )
-        } else if b.hidden {
-            tr_key(self.zh, "rogue.hidden").into()
-        } else {
-            format_text(
-                self.zh,
-                "rogue.intel",
-                &[
-                    &(HEROES[b.hero].hp * b.health as i32 / 100)
-                        .max(1)
-                        .to_string(),
-                    &(HEROES[b.hero].mp * b.mana as i32 / 100).to_string(),
-                ],
+                &[&hp.to_string(), &cap.to_string()],
             )
         };
-        let x = r.x + 16.;
-        let w = r.w - 32.;
-        let mut y = r.y + 103.;
-        for line in intel.split('|') {
-            label(line, x, y, fit_size(line, 16., w), WHITE);
-            y += 16.;
+        label(&intel, x, r.y + 114., fit_size(&intel, 17., w), LIGHTGRAY);
+        let gold = format_text(self.zh, "rogue.bounty", &[&b.gold.to_string()]);
+        Badge::Gold.draw(vec2(x + 8., r.y + 139.), 1.5, true);
+        label(
+            &gold,
+            x + 24.,
+            r.y + 145.,
+            fit_size(&gold, 16., w - 24.),
+            BRASS,
+        );
+
+        let mut detail_y = r.y + 174.;
+        if starting_mana > 0 {
+            let mana = format_text(
+                self.zh,
+                "rogue.modifier.enemy_mana",
+                &[&starting_mana.to_string()],
+            );
+            Badge::Mana.draw(vec2(x + 8., detail_y - 6.), 1.5, true);
+            label(
+                &mana,
+                x + 24.,
+                detail_y,
+                fit_size(&mana, 16., w - 24.),
+                SKYBLUE,
+            );
+            detail_y += 27.;
         }
-        for key in b
-            .modifier
-            .description()
-            .into_iter()
-            .chain(b.contract.map(|contract| contract.description()))
-        {
-            let text = tr_key(self.zh, key);
-            label(text, x, y, fit_size(text, 15., w), ORANGE);
-            y += 16.;
+        if let Some(contract) = b.contract {
+            let (icon, threshold) = match contract {
+                Contract::Swift => (Badge::Hourglass, Contract::SWIFT_ROUNDS.to_string()),
+                Contract::Unscathed => (Badge::Heal, Contract::UNSCATHED_PERCENT.to_string()),
+            };
+            let text = format_text(
+                self.zh,
+                contract.description(),
+                &[&contract.gold().to_string(), &threshold],
+            );
+            icon.draw(vec2(x + 8., detail_y - 6.), 1.5, true);
+            flow_text(&text, x + 24., detail_y, w - 24., 15., LIGHTGRAY);
         }
+
         let reward = tr_key(
             self.zh,
             match b.tree {
@@ -1522,18 +1941,16 @@ impl Session {
                 Tree::Mana => "rogue.tree.mana",
             },
         );
-        label(reward, x, r.y + 165., fit_size(reward, 15., w), accent);
-        control(
-            route_card_action(r),
-            tr_key(self.zh, "rogue.fight"),
-            pointer,
-            true,
-            accent,
-            true,
-        );
+        let accent = match b.tree {
+            Tree::Solid => BRASS,
+            Tree::Healing => Color::from_rgba(147, 207, 163, 255),
+            tree => color(tree),
+        };
+        label(reward, x, r.y + 242., fit_size(reward, 16., w), accent);
+        draw_route_action(r, tr_key(self.zh, "rogue.fight"), hovered);
     }
 
-    fn draw_room_card(&self, is_shop: bool, enabled: bool, r: Rect, pointer: Vec2) {
+    fn draw_room_card(&self, is_shop: bool, r: Rect, pointer: Vec2) {
         let (title, help, action, accent) = if is_shop {
             ("rogue.shop.title", "rogue.room.shop", "rogue.shop", BRASS)
         } else {
@@ -1544,16 +1961,11 @@ impl Session {
                 SKYBLUE,
             )
         };
-        let accent = if enabled { accent } else { MUTED };
-        surface(r, accent, enabled && r.contains(pointer), false);
-        fill(
-            rect(r.x + 1., r.y + 1., r.w - 2., 80.),
-            blend(PANEL, accent, 0.13),
-        );
-        let icon = vec2(r.x + 40., r.y + 40.);
+        let hovered = r.contains(pointer);
+        draw_route_card(r, hovered);
+        let icon = vec2(r.x + 39., r.y + 40.);
         if is_shop {
-            draw_poly(icon.x, icon.y, 8, 18., 22.5, accent);
-            draw_poly_lines(icon.x, icon.y, 8, 12., 22.5, 2., INK);
+            Badge::Gold.draw(icon, 3.5, true);
         } else {
             draw_poly_lines(icon.x, icon.y, 4, 18., 0., 2.5, accent);
             draw_poly(icon.x, icon.y, 4, 7., 0., accent);
@@ -1561,34 +1973,20 @@ impl Session {
         let title = tr_key(self.zh, title);
         label(
             title,
-            r.x + 75.,
+            r.x + 76.,
             r.y + 48.,
-            fit_size(title, 23., r.w - 91.),
+            fit_size(title, 24., r.w - 92.),
             WHITE,
         );
         flow_text(
             tr_key(self.zh, help),
             r.x + 16.,
-            r.y + 107.,
+            r.y + 114.,
             r.w - 32.,
-            16.,
-            MUTED,
+            17.,
+            LIGHTGRAY,
         );
-        control(
-            route_card_action(r),
-            tr_key(
-                self.zh,
-                if enabled {
-                    action
-                } else {
-                    "rogue.room.unavailable"
-                },
-            ),
-            pointer,
-            enabled,
-            accent,
-            true,
-        );
+        draw_route_action(r, tr_key(self.zh, action), hovered);
     }
 
     fn hovered_evolution_track(&self, run: &Run, pointer: Vec2) -> Option<EvolutionTrack> {
@@ -1671,14 +2069,15 @@ impl Session {
                 },
             );
         }
-        let (title, effect) = match offer {
-            Offer::Perk(perk) => (
-                offered_perk_title(run, perk, self.zh),
-                offered_perk_effect(run, perk, self.zh),
-            ),
+        let (title, summary, details) = match offer {
+            Offer::Perk(perk) => {
+                let (summary, details) = offered_perk_lines(run, perk, self.zh);
+                (offered_perk_title(run, perk, self.zh), summary, details)
+            }
             Offer::Evolution(_) => (
                 offer_title(offer, self.zh),
                 offer_description(offer, self.zh),
+                String::new(),
             ),
         };
         label(
@@ -1688,7 +2087,10 @@ impl Session {
             fit_size(&title, 25., r.w - 36.),
             WHITE,
         );
-        flow_text(&effect, r.x + 18., r.y + 181., r.w - 36., 17., MUTED);
+        let next_y = flow_text(&summary, r.x + 18., r.y + 181., r.w - 36., 17., WHITE);
+        if !details.is_empty() {
+            flow_text(&details, r.x + 18., next_y, r.w - 36., 16., MUTED);
+        }
         if let Some(track) = EvolutionTrack::reward(run, offer, r) {
             track.draw(run, !advanced, pointer);
         }
@@ -1993,8 +2395,9 @@ impl Session {
             fit_size(&title, 18., r.w - 24.),
             if enabled { accent } else { MUTED },
         );
-        for (i, line) in offered_perk_effect(run, perk, self.zh)
-            .split('|')
+        let (summary, details) = offered_perk_lines(run, perk, self.zh);
+        for (i, line) in std::iter::once(summary.as_str())
+            .chain(details.split('|').filter(|line| !line.is_empty()))
             .enumerate()
         {
             label(
@@ -2002,7 +2405,7 @@ impl Session {
                 r.x + 12.,
                 r.y + 46. + i as f32 * 19.,
                 fit_size(line, 15., r.w - 24.),
-                MUTED,
+                if enabled && i == 0 { WHITE } else { MUTED },
             );
         }
     }
@@ -2033,24 +2436,41 @@ impl Session {
             18.,
             WHITE,
         );
-        for (i, key) in ["rogue.buy.hp", "rogue.buy.mp", "rogue.buy.cooldown"]
-            .into_iter()
-            .enumerate()
-        {
+        let mut hover_detail = None;
+        for (i, badge) in POTION_BADGES.into_iter().enumerate() {
             let r = shop_potion(i);
-            let enabled = run.gold >= 20;
+            let enabled = run.can_buy_potion(i);
             surface(r, BRASS, enabled && r.contains(pointer), false);
-            let text = tr_key(self.zh, key);
-            let x = r.x + r.w / 2.;
-            label_centered(
-                text,
-                x,
-                r.y + 20.,
-                fit_size(text, 16., r.w - 12.),
-                if enabled { WHITE } else { MUTED },
+            badge.draw(vec2(r.x + 22., r.y + 25.), 3., enabled);
+            Badge::Gold.draw(vec2(r.x + 53., r.y + 17.), 2., enabled);
+            label(
+                &SHOP_POTION_PRICE.to_string(),
+                r.x + 67.,
+                r.y + 22.,
+                17.,
+                if enabled { GOLD } else { MUTED },
             );
-            let stock = format_text(self.zh, "rogue.shop.stock", &[&run.potions[i].to_string()]);
-            label_centered(&stock, x, r.y + 39., 13., MUTED);
+            let stock = format_text(
+                self.zh,
+                "rogue.potion.count",
+                &[&run.potions[i].to_string()],
+            );
+            label(&stock, r.x + 47., r.y + 41., 14., MUTED);
+            if r.contains(pointer) {
+                hover_detail = Some((
+                    potion_detail(self.zh, i),
+                    if run.potions[i] == u8::MAX {
+                        Some(tr_key(self.zh, "rogue.potion.stock_full"))
+                    } else if !enabled {
+                        Some(tr_key(self.zh, "rogue.shop.insufficient_gold"))
+                    } else {
+                        None
+                    },
+                ));
+            }
+        }
+        if let Some((detail, reason)) = hover_detail {
+            detail_panel(rect(512., 602., 444., 42.), &detail, reason);
         }
     }
 
@@ -2085,16 +2505,31 @@ impl Session {
             frame.pointer,
             true,
         );
-        label(
-            &crate::format_text(
+        button(
+            combat(2),
+            tr_key(
                 self.zh,
-                "rogue.battle.stage",
-                &[&(run.wins + 1).to_string()],
+                if run.auto_potions {
+                    "rogue.auto.potions.on"
+                } else {
+                    "rogue.auto.potions.off"
+                },
             ),
-            570.,
-            704.,
-            17.,
-            GOLD,
+            frame.pointer,
+            run.auto && !self.paused && self.interface.panel.is_none(),
+        );
+        let progress = format_text(
+            self.zh,
+            "rogue.battle.progress",
+            &[&(run.stage + 1).to_string(), &LAYERS.to_string()],
+        );
+        let size = 13.;
+        label(
+            &progress,
+            ui::top(3).right() - label_width(&progress, size),
+            79.,
+            size,
+            MUTED,
         );
         let build = self.rules(false).construction;
         if build.keys() != 0 {
@@ -2117,38 +2552,27 @@ impl Session {
                 );
             }
         }
-        if self
-            .rogue
-            .as_ref()
-            .and_then(|r| r.bounty)
-            .is_some_and(|b| b.modifier == BountyModifier::NoPotions)
-        {
-            label(
-                tr_key(self.zh, "rogue.potion.locked"),
-                265.,
-                660.,
-                15.,
-                ORANGE,
+        for (i, badge) in POTION_BADGES.into_iter().enumerate() {
+            let r = potion_rect(i);
+            let reason = self.manual_potion_block(i);
+            let hovered = r.contains(frame.pointer);
+            surface(r, BRASS, reason.is_none() && hovered, false);
+            badge.draw(vec2(r.x + 20., r.y + 23.), 3., reason.is_none());
+            let count = run.potions[i].to_string();
+            label_centered(
+                &count,
+                r.x + 44.,
+                r.y + 28.,
+                fit_size(&count, 15., 22.),
+                if reason.is_none() { WHITE } else { MUTED },
             );
-        }
-        if !self.rogue_potions_visible() {
-            return;
-        }
-        for i in 0..3 {
-            button(
-                potion_rect(i),
-                &crate::format_text(
-                    self.zh,
-                    [
-                        "rogue.potion.hp",
-                        "rogue.potion.mp",
-                        "rogue.potion.cooldown",
-                    ][i],
-                    &[&run.potions[i].to_string()],
-                ),
-                frame.pointer,
-                self.rogue_potion_available(i) && !self.paused && self.interface.panel.is_none(),
-            );
+            if hovered && self.interface.panel.is_none() && !self.console.open {
+                detail_panel(
+                    rect(256., 625., 512., 42.),
+                    &potion_detail(self.zh, i),
+                    reason.map(|key| tr_key(self.zh, key)),
+                );
+            }
         }
     }
 }
@@ -2165,57 +2589,179 @@ impl Session {
             .is_some_and(|r| r.phase == Phase::Battle && r.auto && !self.advanced_hints)
         {
             frame.block_input = true;
+            if self.auto_command_ready() && self.rogue.as_ref().unwrap().auto_potions {
+                let cap = content::health_cap_in(self.hero_id, self.rules(false));
+                if self.hp * 100 < cap * 35 && self.rogue_potion(0) {
+                    self.headless_auto_command(frame);
+                    return;
+                }
+                if let Some((potion, action)) = self.rogue_potion_plan() {
+                    if self.rogue_potion(potion) {
+                        self.targeting = None;
+                        action.inject(self, frame);
+                        return;
+                    }
+                }
+            }
             self.headless_auto_command(frame);
         }
+    }
+
+    fn rogue_potion_plan(&mut self) -> Option<(usize, PlanAction)> {
+        let candidates = [1, 2]
+            .into_iter()
+            .filter(|&i| self.rogue_potion_block(i).is_none());
+        let initial = self.snapshot();
+        let rules = self.rules(false);
+        let ready = |skill| {
+            self.cooldowns.remaining(0, skill) == 0
+                && content::payment_in(self.hero_id, self.hp, self.mp, skill, rules).is_some()
+        };
+        let mut best = None;
+        for potion in candidates {
+            if !content::skills(self.hero_id, self.awakened[0])
+                .iter()
+                .any(|&skill| {
+                    if potion == 1 {
+                        self.cooldowns.remaining(0, skill) == 0 && !ready(skill)
+                    } else {
+                        self.cooldowns.remaining(0, skill) > 0
+                            && content::payment_in(self.hero_id, self.hp, self.mp, skill, rules)
+                                .is_some()
+                    }
+                })
+            {
+                continue;
+            }
+            let mut model = Session::new_simulation();
+            model.prepare_headless_batch();
+            model.restore(initial.clone());
+            model.apply_rogue_potion(potion);
+            if content::skills(model.hero_id, model.awakened[0])
+                .iter()
+                .any(|&skill| {
+                    !ready(skill)
+                        && model.cooldowns.remaining(0, skill) == 0
+                        && content::payment_in(
+                            model.hero_id,
+                            model.hp,
+                            model.mp,
+                            skill,
+                            model.rules(false),
+                        )
+                        .is_some()
+                })
+            {
+                if let Some(plan) = model.ranked_ai_plans(false).first() {
+                    if let Some(step) = plan.steps.first() {
+                        match step.action {
+                            PlanAction::Cast(skill, _, _) | PlanAction::Shoot(skill, _)
+                                if !ready(skill)
+                                    && best.is_none_or(|(_, _, score)| plan.score > score) =>
+                            {
+                                best = Some((potion, step.action, plan.score));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            rng::restore(initial.rng_state);
+        }
+        let (potion, action, score) = best?;
+        let plans = self.ranked_ai_plans(false);
+        if plans.first().is_some_and(|plan| {
+            score <= plan.score || plan.steps.last().is_some_and(|step| step.enemy_hp == 0)
+        }) {
+            return None;
+        }
+        Some((potion, action))
     }
     pub(super) fn battle_dt(&self, dt: f64) -> f64 {
         dt * ui::BATTLE_SPEEDS[self.interface.battle_speed]
     }
     pub(super) fn draw_roguelike_entry(&self, frame: &Frame) {
+        let has_save = self.saved_rogue.is_some();
+        fill(ROGUE_ENTRY, PANEL);
+        outline(
+            ROGUE_ENTRY.x,
+            ROGUE_ENTRY.y,
+            ROGUE_ENTRY.w,
+            ROGUE_ENTRY.h,
+            1.,
+            EDGE,
+        );
+        label(
+            tr_key(self.zh, "rogue.entry.title"),
+            ROGUE_ENTRY.x + 12.,
+            40.,
+            22.,
+            BRASS,
+        );
+        let layers = LAYERS.to_string();
+        let detail = if let Some(run) = &self.saved_rogue {
+            format_text(
+                self.zh,
+                "rogue.entry.saved",
+                &[
+                    &(run.stage.saturating_add(1).min(LAYERS)).to_string(),
+                    &layers,
+                ],
+            )
+        } else {
+            format_text(self.zh, "rogue.entry.summary", &[&layers])
+        };
+        let detail_size = fit_size(&detail, 14., 148.);
+        label(
+            &detail,
+            ROGUE_ENTRY.right() - 12. - label_width(&detail, detail_size),
+            39.,
+            detail_size,
+            MUTED,
+        );
+        if has_save {
+            primary(
+                rogue_entry_button(0, true),
+                tr_key(self.zh, "rogue.continue"),
+                frame.pointer,
+            );
+        }
         control(
-            ROGUE_NEW,
+            rogue_entry_button(usize::from(has_save), has_save),
             tr_key(self.zh, "rogue.new"),
             frame.pointer,
             true,
             BRASS,
             false,
         );
-        if self.saved_rogue.is_some() {
-            button(
-                ROGUE_CONTINUE,
-                tr_key(self.zh, "rogue.continue"),
-                frame.pointer,
-                true,
-            );
-        }
         button(
-            ROGUE_DAILY,
+            rogue_entry_button(usize::from(has_save) + 1, has_save),
             tr_key(self.zh, "rogue.daily"),
             frame.pointer,
             true,
         );
     }
 
-    pub(super) fn daily_roguelike_requested(&mut self, frame: &Frame) -> bool {
-        if !self.interface.opponent_step
-            && frame.clicked(MouseButton::Left)
-            && ROGUE_DAILY.contains(frame.pointer)
-        {
-            self.start_roguelike_seed(daily_seed());
-            return true;
+    pub(super) fn rogue_entry_input(&mut self, frame: &Frame) -> bool {
+        if self.interface.opponent_step {
+            return false;
         }
-        false
-    }
-    pub(super) fn roguelike_requested(&self, frame: &Frame) -> bool {
-        !self.interface.opponent_step
-            && (frame.key(KeyCode::B)
-                || frame.clicked(MouseButton::Left) && ROGUE_NEW.contains(frame.pointer))
-    }
-    pub(super) fn continue_requested(&self, frame: &Frame) -> bool {
-        self.saved_rogue.is_some()
-            && !self.interface.opponent_step
-            && (frame.key(KeyCode::C)
-                || frame.clicked(MouseButton::Left) && ROGUE_CONTINUE.contains(frame.pointer))
+        let has_save = self.saved_rogue.is_some();
+        let new = usize::from(has_save);
+        let clicked = |i| {
+            frame.clicked(MouseButton::Left)
+                && rogue_entry_button(i, has_save).contains(frame.pointer)
+        };
+        if has_save && (clicked(0) || frame.key(KeyCode::C)) {
+            self.continue_roguelike();
+        } else if clicked(new) || frame.key(KeyCode::B) {
+            self.request_rogue_start(RunStart::Random);
+        } else if clicked(new + 1) {
+            self.request_rogue_start(RunStart::Daily);
+        } else {
+            return false;
+        }
+        true
     }
 }
 
@@ -2364,6 +2910,84 @@ mod tests {
         assert_eq!(s.cooldowns.remaining(0, content::Skill::HeavySlingshot), 0);
     }
     #[test]
+    fn auto_heals_only_when_enabled_and_potions_are_legal() {
+        let mut s = setup();
+        let run = s.rogue.as_mut().unwrap();
+        run.auto = true;
+        run.auto_potions = false;
+        run.potions = [2, 0, 0];
+        s.hp = 100;
+        s.new_role_states[0].turn_start_done = true;
+        let before = s.snapshot();
+        s.roguelike_auto(&mut Frame::headless(0.));
+        assert_eq!(s.hp, 100);
+        s.rogue.as_mut().unwrap().auto_potions = true;
+        s.enemy_turn = true;
+        s.roguelike_auto(&mut Frame::headless(0.));
+        assert_eq!(s.rogue.as_ref().unwrap().potions[0], 2);
+        s.enemy_turn = false;
+        let mut frame = Frame::headless(0.);
+        s.roguelike_auto(&mut frame);
+        assert_eq!(s.hp, 250);
+        assert_eq!(s.rogue.as_ref().unwrap().potions[0], 1);
+        assert!(frame.command_move.is_some() || frame.command_skill.is_some());
+        s.restore(before);
+        assert_eq!(s.hp, 100);
+        assert_eq!(s.rogue.as_ref().unwrap().potions[0], 2);
+    }
+
+    #[test]
+    fn auto_potion_preview_spends_only_for_the_skill_executed() {
+        for potion in [1, 2] {
+            let mut s = setup();
+            s.start_roguelike_seed(42);
+            let run = s.rogue.as_mut().unwrap();
+            run.perks[0] = Some(Perk {
+                kind: Kind::Radius,
+                tier: 2,
+            });
+            run.bounties[0].modifier = BountyModifier::None;
+            run.bounties[0].health = 180;
+            run.auto = true;
+            run.potions = if potion == 1 { [0, 1, 0] } else { [0, 0, 1] };
+            s.rogue_start_battle(0);
+            s.new_role_states[0].turn_start_done = true;
+            if potion == 1 {
+                s.mp = 0;
+            } else {
+                s.mp = content::mana_cap_in(s.hero_id, s.rules(false));
+                for &skill in content::skills(s.hero_id, s.awakened[0]) {
+                    s.cooldowns.0[0][skill.index()] = 2;
+                }
+            }
+            let before = s.snapshot();
+            let proposal = s.rogue_potion_plan();
+            assert_eq!(before.json(), s.snapshot().json());
+            assert_eq!(rng::state(), before.rng_state);
+            let (chosen, action) = proposal.expect("potion should enable the preferred shot");
+            assert_eq!(chosen, potion);
+            let PlanAction::Shoot(skill, aim) = action else {
+                panic!("expected an aimed shot");
+            };
+            let mut frame = Frame::headless(0.);
+            s.roguelike_auto(&mut frame);
+            assert_eq!(frame.command_skill, Some(skill));
+            assert_eq!(frame.command_aim, Some(aim));
+            assert_eq!(s.rogue.as_ref().unwrap().potions[potion], 0);
+            assert!(s.cast_skill(&frame, Some(skill), false));
+            assert!(
+                s.mp < if potion == 1 {
+                    MANA_POTION_AMOUNT
+                } else {
+                    before.mp
+                }
+            );
+            s.restore(before);
+            assert_eq!(s.rogue.as_ref().unwrap().potions[potion], 1);
+        }
+    }
+
+    #[test]
     fn campaign_transition_uses_live_health_and_keeps_build_in_snapshot_ai_and_flight() {
         let mut s = setup();
         let initial = s.snapshot();
@@ -2375,20 +2999,20 @@ mod tests {
         s.new_role_states[0].construction = Default::default();
         s.restore(initial);
         assert_eq!(s.rules(false).construction.perks[0].unwrap().tier, 2);
-        for stage in 0..ENCOUNTERS {
+        for stage in 0..LAYERS {
             assert_eq!(s.rogue.as_ref().unwrap().wins, stage);
             s.hp = 321;
             s.enemy = 0;
             let mut frame = Frame::headless(0.);
             s.roguelike_frame(&mut frame);
             let run = s.rogue.as_mut().unwrap();
-            let expected = if (stage + 1) % CHAPTER_SIZE == 0 && stage + 1 < ENCOUNTERS {
+            let expected = if (stage + 1) % CHAPTER_SIZE == 0 && stage + 1 < LAYERS {
                 580
             } else {
                 418
             };
             assert_eq!(run.hp, expected);
-            if stage < ENCOUNTERS - 1 {
+            if stage < LAYERS - 1 {
                 assert_eq!(run.phase, Phase::Reward);
                 assert!(run.skip_reward());
                 assert_eq!(run.phase, Phase::Route);
@@ -2404,12 +3028,14 @@ mod tests {
         let mut s = Session::new_simulation();
         let mut run = Run::new(91, 650);
         run.phase = Phase::Route;
+        run.stage = 5;
         run.wins = 4;
         s.saved_rogue = Some(run);
         s.continue_roguelike();
         let restored = s.rogue.as_ref().unwrap();
         assert_eq!(restored.phase, Phase::Route);
         assert_eq!(restored.wins, 4);
+        assert_eq!(restored.stage, 5);
         assert_eq!(s.hero_id, content::SLINGSHOT_USER);
     }
     #[test]
@@ -2420,7 +3046,7 @@ mod tests {
         {
             let run = s.rogue.as_mut().unwrap();
 
-            run.wins = 2;
+            run.stage = 2;
             run.bounties.clear();
             run.next_route();
         }
@@ -2439,7 +3065,7 @@ mod tests {
         {
             let run = s.rogue.as_mut().unwrap();
 
-            run.wins = 5;
+            run.stage = 5;
             run.bounties.clear();
             run.next_route();
         }
@@ -2449,7 +3075,7 @@ mod tests {
         s.rogue_start_battle(0);
         assert_eq!(s.enemy_id, boss.hero);
         assert_eq!(s.enemy_mp, 40);
-        assert!(s.rogue_potions_visible());
+        assert!(s.rogue_potion_block(0).is_some()); // Full health at the opening.
     }
     #[test]
     fn boss_route_click_uses_the_centered_card_hit_box() {
@@ -2459,7 +3085,7 @@ mod tests {
         {
             let run = s.rogue.as_mut().unwrap();
 
-            run.wins = 2;
+            run.stage = 2;
             run.bounties.clear();
             run.next_route();
         }
@@ -2489,6 +3115,67 @@ mod tests {
     }
 
     #[test]
+    fn route_cards_commit_one_layer_and_hide_rooms_at_bosses() {
+        let mut s = Session::new_simulation();
+        s.start_roguelike_seed(71);
+        s.rogue_click(center(route_card(0)));
+        assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Shop);
+        s.rogue_click(center(action(2)));
+        assert_eq!(s.rogue.as_ref().unwrap().stage, 1);
+
+        s.rogue_click(center(route_card(2)));
+        let run = s.rogue.as_mut().unwrap();
+        assert_eq!(run.phase, Phase::Event);
+        run.event = Some(content::roguelike::EventKind::Rest);
+        s.rogue_click(center(event_option(0)));
+        assert_eq!(s.rogue.as_ref().unwrap().stage, 2);
+
+        s.rogue_click(center(route_card(0)));
+        s.rogue_escape();
+        let run = s.rogue.as_mut().unwrap();
+        assert_eq!((run.stage, run.wins, run.phase), (3, 0, Phase::Route));
+        run.stage = CHAPTER_SIZE - 1;
+        run.bounties.clear();
+        run.next_route();
+        s.rogue_click(center(route_card(0)));
+        s.rogue_click(center(route_card(2)));
+        assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Route);
+        s.rogue_click(center(route_card(1)));
+        assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Battle);
+        let before = s.rogue.as_ref().unwrap().potions;
+        s.enemy = 0;
+        s.roguelike_frame(&mut Frame::headless(0.));
+        let run = s.rogue.as_mut().unwrap();
+        assert_eq!(
+            (run.stage, run.wins, run.phase),
+            (CHAPTER_SIZE, 1, Phase::Reward)
+        );
+        assert_eq!(run.potions, before);
+        assert!(run.skip_reward());
+        assert_eq!(run.phase, Phase::Route);
+    }
+
+    #[test]
+    fn fallback_route_cards_start_the_bounty_shown_in_each_column() {
+        for (seed, columns) in [(9, &[0, 1, 2][..]), (71, &[1, 2][..]), (123, &[0, 1][..])] {
+            for &column in columns {
+                let mut s = Session::new_simulation();
+                s.start_roguelike_seed(seed);
+                let run = s.rogue.as_ref().unwrap();
+                let Some(RouteChoice::Bounty(index)) = run.route_choices()[column] else {
+                    panic!("expected a bounty in column {column} for seed {seed}");
+                };
+                let expected = run.bounties[index];
+                s.rogue_click(center(route_card(column)));
+                let run = s.rogue.as_ref().unwrap();
+                assert_eq!(run.phase, Phase::Battle);
+                assert_eq!(run.bounty, Some(expected));
+                assert_eq!(s.enemy_id, expected.hero);
+            }
+        }
+    }
+
+    #[test]
     fn campaign_exit_asks_first_and_escape_only_closes_the_build_view() {
         let mut s = Session::new_simulation();
         s.start_roguelike_seed(32);
@@ -2499,7 +3186,7 @@ mod tests {
         s.rogue_escape();
         assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Route);
         assert!(!s.choosing);
-        assert_eq!(s.rogue_exit, None);
+        assert_eq!(s.rogue_dialog, None);
 
         s.rogue_click(center(build_button()));
         assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Build);
@@ -2510,18 +3197,60 @@ mod tests {
         assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Route);
 
         s.rogue_click(center(action(3)));
-        assert_eq!(s.rogue_exit, Some(ExitChoice::Stay));
+        assert_eq!(s.rogue_dialog, Some(RogueDialog::new(DialogAction::Leave)));
         s.rogue_click(center(card(0)));
         assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Route);
         let mut frame = Frame::headless(0.);
-        assert!(s.rogue_exit_input(&mut frame));
+        assert!(s.rogue_dialog_input(&mut frame));
         assert!(frame.block_input);
-        s.choose_rogue_exit(ExitChoice::Stay);
+        s.finish_rogue_dialog(false);
         assert!(!s.choosing);
         s.request_selection();
-        s.choose_rogue_exit(ExitChoice::Leave);
+        s.finish_rogue_dialog(true);
         assert!(s.choosing);
         assert!(s.rogue.is_none());
+    }
+
+    #[test]
+    fn new_and_daily_runs_leave_the_checkpoint_alone_until_confirmed() {
+        let mut s = Session::new_simulation();
+        let mut saved = Run::new(32, HEROES[content::SLINGSHOT_USER].hp);
+        saved.stage = 4;
+        s.saved_rogue = Some(saved.clone());
+        for start in [RunStart::Random, RunStart::Daily] {
+            s.request_rogue_start(start);
+            assert_eq!(
+                s.rogue_dialog,
+                Some(RogueDialog::new(DialogAction::Replace(start)))
+            );
+            assert!(s.rogue.is_none());
+            assert_eq!(s.saved_rogue.as_ref(), Some(&saved));
+            s.finish_rogue_dialog(false);
+            assert_eq!(s.saved_rogue.as_ref(), Some(&saved));
+        }
+
+        s.request_rogue_start(RunStart::Daily);
+        s.finish_rogue_dialog(true);
+        let run = s.rogue.as_ref().unwrap();
+        assert_eq!(run.seed, daily_seed());
+        assert_eq!(run.stage, 0);
+        assert!(s.saved_rogue.is_none());
+    }
+
+    #[test]
+    fn restarting_an_active_run_requires_confirmation() {
+        let mut s = Session::new_simulation();
+        s.request_rogue_start(RunStart::Random);
+        assert!(s.rogue_dialog.is_none());
+        let before = s.rogue.clone();
+        s.request_rogue_start(RunStart::Random);
+        assert_eq!(s.rogue, before);
+        assert_eq!(
+            s.rogue_dialog,
+            Some(RogueDialog::new(DialogAction::Replace(RunStart::Random)))
+        );
+        s.finish_rogue_dialog(false);
+        assert_eq!(s.rogue, before);
     }
 
     #[test]
@@ -2549,8 +3278,7 @@ mod tests {
         );
         assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Route);
         // An incidental second click dismisses the presentation and leaves the route intact.
-        let count = s.rogue.as_ref().unwrap().bounties.len();
-        let target = center(bounty_card(0, count));
+        let target = center(route_card(1));
         s.rogue_click(target);
         assert_eq!(s.rogue.as_ref().unwrap().phase, Phase::Route);
         s.rogue_click(target);
@@ -2577,8 +3305,8 @@ mod tests {
         for _ in 0..400 {
             let phase = s.rogue.as_ref().unwrap().phase;
             match phase {
-                Phase::Victory => return (true, s.rogue.as_ref().unwrap().wins, s.hp),
-                Phase::Defeat => return (false, s.rogue.as_ref().unwrap().wins, 0),
+                Phase::Victory => return (true, s.rogue.as_ref().unwrap().stage, s.hp),
+                Phase::Defeat => return (false, s.rogue.as_ref().unwrap().stage, 0),
                 Phase::Reward => {
                     let run = s.rogue.as_mut().unwrap();
                     let choice = run
@@ -2590,55 +3318,36 @@ mod tests {
                         run.skip_reward();
                     }
                 }
-                Phase::Build | Phase::Shop => {
-                    s.rogue.as_mut().unwrap().next_route();
+                Phase::Build => s.rogue.as_mut().unwrap().next_route(),
+                Phase::Shop => {
+                    let run = s.rogue.as_mut().unwrap();
+                    let preferred = run.shop.iter().position(|perk| {
+                        perk.is_some_and(|perk| perk.kind.group() == Group::from(route))
+                    });
+                    if let Some(i) = preferred {
+                        run.buy(i);
+                    }
+                    for i in 0..3 {
+                        run.buy(i);
+                    }
+                    while run.potions[0] < 2 && run.buy_potion(0) {}
+                    run.leave_shop();
                 }
                 Phase::Route => {
-                    let (hp, cap, gold, room_used) = {
-                        let run = s.rogue.as_ref().unwrap();
-                        (run.hp, run.hp_cap, run.gold, run.room_used)
-                    };
-                    if !room_used && hp * 100 < cap * 55 {
-                        s.rogue.as_mut().unwrap().open_event();
-                        let kind = s.rogue.as_ref().unwrap().event;
-                        let choice = if kind == Some(content::roguelike::EventKind::Rest) {
-                            0
-                        } else {
-                            1
-                        };
-                        s.rogue.as_mut().unwrap().event_choice(choice);
-                    } else if !room_used && gold >= SHOP_PERK_PRICE {
-                        s.rogue.as_mut().unwrap().open_shop();
-                        let preferred = s.rogue.as_ref().unwrap().shop.iter().position(|perk| {
-                            perk.is_some_and(|perk| perk.kind.group() == Group::from(route))
-                        });
-                        if let Some(i) = preferred {
-                            s.rogue.as_mut().unwrap().buy(i);
-                        }
-                        for i in 0..3 {
-                            s.rogue.as_mut().unwrap().buy(i);
-                        }
-                        while s.rogue.as_ref().unwrap().gold >= 20
-                            && s.rogue.as_ref().unwrap().potions[0] < 2
-                        {
-                            s.rogue.as_mut().unwrap().buy_potion(0);
-                        }
-                        s.rogue.as_mut().unwrap().next_route();
+                    let run = s.rogue.as_mut().unwrap();
+                    if run.hp * 100 < run.hp_cap * 55 && run.open_event() {
+                        continue;
                     }
-                    if s.rogue.as_ref().unwrap().phase == Phase::Route {
-                        s.rogue_start_battle(0);
+                    if run.gold >= SHOP_PERK_PRICE && run.open_shop() {
+                        continue;
                     }
+                    s.rogue_start_battle(0);
                 }
                 Phase::Event => {
-                    let kind = s.rogue.as_ref().unwrap().event;
-                    let choice = match kind {
-                        Some(content::roguelike::EventKind::Rest) => 0,
-                        _ => 1,
-                    };
-                    s.rogue.as_mut().unwrap().event_choice(choice);
-                    if s.rogue.as_ref().unwrap().phase == Phase::Route {
-                        s.rogue_start_battle(0);
-                    }
+                    let run = s.rogue.as_mut().unwrap();
+                    let option =
+                        usize::from(run.event != Some(content::roguelike::EventKind::Rest));
+                    run.event_choice(option);
                 }
                 Phase::Battle => {
                     let mut steps = 0;
@@ -2650,15 +3359,6 @@ mod tests {
                         let mut frame = Frame::headless(1. / 60.);
                         if s.roguelike_frame(&mut frame) {
                             break;
-                        }
-                        let cap = content::health_cap_in(s.hero_id, s.rules(false));
-                        if !s.enemy_turn
-                            && s.pending.is_empty()
-                            && !s.presentation.busy()
-                            && s.rogue.as_ref().unwrap().potions[0] > 0
-                            && s.hp * 100 < cap * 35
-                        {
-                            s.rogue_potion(0);
                         }
                         s.tick(&mut frame);
                         steps += 1;
@@ -2735,7 +3435,7 @@ mod tests {
         different_seed.seed += 1;
         assert_ne!(opening(different_seed, 1).0, expected.0);
 
-        run.wins += 1;
+        run.stage += 1;
         run.bounties.clear();
         run.next_route();
         assert_ne!(opening(run, 1).0, expected.0);
@@ -2769,7 +3469,7 @@ mod tests {
                 kind: Kind::Radius,
                 tier: 2,
             });
-            run.wins = ENCOUNTERS - 1;
+            run.stage = LAYERS - 1;
             run.bounties.clear();
             run.next_route();
         }

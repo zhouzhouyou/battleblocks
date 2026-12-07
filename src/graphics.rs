@@ -66,8 +66,12 @@ pub(crate) fn sidebar_x(enemy: bool, x: f32) -> f32 {
 pub(crate) fn move_hints_rect() -> Rect {
     Rect::new(sidebar_x(true, 796.), 648., 208., 44.)
 }
-pub(crate) fn reroll_rect() -> Rect {
-    Rect::new(256., 650., 512., 38.)
+pub(crate) fn reroll_rect(campaign: bool) -> Rect {
+    if campaign {
+        Rect::new(372., 627., 396., 38.)
+    } else {
+        Rect::new(256., 650., 512., 38.)
+    }
 }
 pub(crate) fn cancel_skill_rect() -> Rect {
     move_hints_rect()
@@ -82,6 +86,132 @@ pub(crate) fn side_panel_rect(enemy: bool) -> Rect {
         610.,
     )
 }
+pub(crate) const UI_CANVAS: Color = Color::from_rgba(17, 25, 35, 255);
+pub(crate) const UI_SURFACE: Color = Color::from_rgba(27, 40, 53, 255);
+pub(crate) const UI_HOVER: Color = Color::from_rgba(40, 59, 71, 255);
+pub(crate) const UI_EDGE: Color = Color::from_rgba(65, 85, 101, 255);
+pub(crate) const UI_SECONDARY: Color = Color::from_rgba(181, 201, 211, 255);
+pub(crate) const UI_FOCUS: Color = Color::from_rgba(136, 226, 210, 255);
+pub(crate) const UI_ENEMY: Color = Color::from_rgba(250, 168, 135, 255);
+pub(crate) const UI_POPOVER: Color = Color::from_rgba(19, 32, 43, 255);
+const BOARD_FRAME_DARK: Color = Color::from_rgba(43, 36, 35, 255);
+
+pub(crate) const HEALTH_METER: Color = Color::from_rgba(159, 228, 171, 255);
+pub(crate) const ENEMY_HEALTH_METER: Color = Color::from_rgba(246, 169, 159, 255);
+pub(crate) const MANA_METER: Color = Color::from_rgba(137, 211, 249, 255);
+
+pub(crate) fn battle_resource_bar(enemy: bool, mana: bool) -> Rect {
+    let panel = side_panel_rect(enemy);
+    Rect::new(
+        panel.x + 12.,
+        if mana { 179. } else { 146. },
+        panel.w - 24.,
+        10.,
+    )
+}
+
+pub(crate) fn draw_resource_value(
+    bar: Rect,
+    name: &str,
+    value: i32,
+    cap: Option<i32>,
+    accent: Color,
+    zh: bool,
+) {
+    let y = bar.y - 8.;
+    let value = value.to_string();
+    let cap = cap.map(|cap| format_text(zh, "ui.resource.cap_suffix", &[&cap.to_string()]));
+    let mut right = bar.right();
+    if let Some(cap) = cap {
+        let size = 14.;
+        right -= label_width(&cap, size);
+        label(&cap, right, y, size, UI_SECONDARY);
+    }
+    let size = fit_size(&value, 19., bar.w * 0.46);
+    let x = right - label_width(&value, size);
+    label(&value, x, y, size, accent);
+    label(
+        name,
+        bar.x,
+        y,
+        fit_size(name, 15., x - bar.x - 10.),
+        UI_SECONDARY,
+    );
+}
+
+/// The full track includes any capacity unlocked by awakening. Only the
+/// available section can be occupied, and the reserved section is textured.
+pub(crate) fn draw_resource_track(bar: Rect, fill: f32, available: f32, accent: Color) {
+    let available = available.clamp(0., 1.);
+    let filled = bar.w * fill.clamp(0., available);
+    let boundary = bar.x + bar.w * available;
+    draw_rectangle(
+        bar.x,
+        bar.y,
+        bar.w,
+        bar.h,
+        Color::from_rgba(12, 18, 29, 255),
+    );
+    if available < 1. {
+        draw_rectangle(
+            boundary,
+            bar.y,
+            bar.right() - boundary,
+            bar.h,
+            Color::from_rgba(33, 45, 62, 255),
+        );
+        let mut x = boundary + 3.;
+        while x + 4. < bar.right() {
+            draw_line(
+                x,
+                bar.bottom() - 2.,
+                x + 4.,
+                bar.y + 2.,
+                1.5,
+                Color::from_rgba(80, 101, 124, 255),
+            );
+            x += 7.;
+        }
+        draw_rectangle(
+            boundary,
+            bar.y,
+            1.,
+            bar.h,
+            Color::from_rgba(140, 165, 187, 255),
+        );
+    }
+    if filled > 0. {
+        draw_rectangle(bar.x, bar.y, filled, bar.h, accent);
+        draw_rectangle(
+            bar.x,
+            bar.bottom() - 2.,
+            filled,
+            2.,
+            Color::new(0.05, 0.10, 0.15, 0.28),
+        );
+    }
+    outline(
+        bar.x,
+        bar.y,
+        bar.w,
+        bar.h,
+        1.,
+        Color::from_rgba(63, 79, 101, 255),
+    );
+}
+
+pub(crate) fn draw_awakening_marker(bar: Rect, threshold: f32) {
+    let x = bar.x + bar.w * threshold.clamp(0., 1.);
+    draw_rectangle(
+        x - 1.,
+        bar.y + 1.,
+        2.,
+        bar.h - 2.,
+        Color::from_rgba(29, 27, 38, 255),
+    );
+    draw_diamond(x, bar.y + 3., 4.5, GOLD, true);
+}
+
 pub(crate) fn sprite_rect(enemy: bool) -> Rect {
     Rect::new(
         sidebar_x(enemy, if enemy { 796. } else { 20. }),
@@ -107,13 +237,13 @@ pub(crate) fn status_strip_rect(enemy: bool) -> Rect {
         24.,
     )
 }
-// Cards keep three rows (number + name, cost, "does not end turn") and leave the
+// Cards keep three rows (name, cost, "does not end turn") and leave the
 // description to the hover panel; the pocket strip sits under the last card.
 pub(crate) fn player_skill_rect(i: usize) -> Rect {
     Rect::new(sidebar_x(false, 20.), 460. + i as f32 * 70., 208., 66.)
 }
 pub(crate) fn enemy_skill_rect(i: usize) -> Rect {
-    Rect::new(sidebar_x(true, 796.), 470. + i as f32 * 44., 208., 38.)
+    Rect::new(sidebar_x(true, 796.), 470. + i as f32 * 46., 208., 42.)
 }
 pub(crate) fn pocket_rect(enemy: bool, slot: usize) -> Rect {
     Rect::new(
@@ -123,32 +253,18 @@ pub(crate) fn pocket_rect(enemy: bool, slot: usize) -> Rect {
         25.,
     )
 }
-pub(crate) fn draw_cooldown_overlay(rect: Rect, remaining: u8) {
-    draw_rectangle(rect.x, rect.y, rect.w, rect.h, Color::new(0., 0., 0., 0.72));
-    let center = vec2(rect.x + rect.w / 2., rect.y + rect.h / 2.);
-    let radius = if rect.h < 50. { 15. } else { 25. };
-    draw_circle(
-        center.x,
-        center.y,
-        radius,
-        Color::from_rgba(25, 32, 42, 245),
-    );
-    draw_circle_lines(center.x, center.y, radius, 2., GOLD);
-    let size = if rect.h < 50. { 18. } else { 27. };
-    label_centered(
-        &remaining.to_string(),
-        center.x,
-        center.y + size * 0.36,
-        size,
-        WHITE,
-    );
-}
 // Turn indicator rows above the board frame, between the two sidebars.
 pub(crate) fn previous_turn_rect() -> Rect {
     Rect::new(236., 6., 552., 32.)
 }
 pub(crate) fn current_turn_rect() -> Rect {
     Rect::new(236., 42., 552., 42.)
+}
+pub(crate) fn board_cell_at(point: Vec2) -> Option<board::Cell> {
+    let x = (point.x - 256.) / 64.;
+    let y = (point.y - 110.) / 64.;
+    let limit = 0. ..N as f32;
+    (limit.contains(&x) && limit.contains(&y)).then_some((x as usize, y as usize))
 }
 pub(crate) type Move = ((usize, usize), (usize, usize));
 /// Row of the move-reward panel under the pointer; the panel lists 7 hints per page.
@@ -175,13 +291,25 @@ pub(crate) fn hint_badge_at(pointer: Vec2, hints: &[Move]) -> Option<usize> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
 }
-/// Reward part of the action feedback line, in the UI language.
-pub(crate) fn reward_summary(zh: bool, heal: i32, damage: i32, mana: i32) -> String {
-    format_text(
-        zh,
-        "combat.reward_summary",
-        &[&heal.to_string(), &damage.to_string(), &mana.to_string()],
-    )
+/// Summarize the resources that changed during an action or turn.
+pub(crate) fn reward_summary(zh: bool, heal: i32, damage: i32, mana: i32) -> Option<String> {
+    let parts: Vec<_> = [
+        (heal, "combat.reward_hp", true),
+        (damage, "combat.reward_damage", false),
+        (mana, "combat.reward_mp", true),
+    ]
+    .into_iter()
+    .filter(|(value, _, _)| *value != 0)
+    .map(|(value, key, signed)| {
+        let amount = if signed {
+            format!("{value:+}")
+        } else {
+            value.to_string()
+        };
+        format_text(zh, key, &[&amount])
+    })
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 /// Skill cost in the UI language, including the HP part of a flesh-casting payment.
 pub(crate) fn draw_diamond(x: f32, y: f32, radius: f32, color: Color, filled: bool) {
@@ -312,30 +440,34 @@ pub(crate) fn diagnostic_texture(bytes: &[u8], flag: &str) -> Texture2D {
     }
 }
 pub(crate) fn procedural_board() {
-    let dark = Color::from_rgba(43, 37, 33, 255);
-    let mid = Color::from_rgba(172, 145, 126, 255);
-    let light = Color::from_rgba(214, 193, 167, 255);
-    draw_rectangle(236., 90., 552., 552., dark);
-    draw_rectangle(241., 95., 542., 542., mid);
-    outline(241., 95., 542., 542., 3., light);
+    let bronze = Color::from_rgba(133, 104, 79, 255);
+    let edge = Color::from_rgba(193, 161, 116, 255);
+    draw_rectangle(236., 90., 552., 552., BOARD_FRAME_DARK);
+    draw_rectangle(241., 95., 542., 542., bronze);
+    outline(241., 95., 542., 542., 2., edge);
     for i in 0..18 {
         let p = i as f32 * 30.;
-        draw_line(241. + p, 95., 241. + p, 108., 3., dark);
-        draw_line(241. + p, 624., 241. + p, 637., 3., dark);
-        draw_line(241., 95. + p, 254., 95. + p, 3., dark);
-        draw_line(770., 95. + p, 783., 95. + p, 3., dark);
+        draw_line(241. + p, 95., 241. + p, 108., 3., BOARD_FRAME_DARK);
+        draw_line(241. + p, 624., 241. + p, 637., 3., BOARD_FRAME_DARK);
+        draw_line(241., 95. + p, 254., 95. + p, 3., BOARD_FRAME_DARK);
+        draw_line(770., 95. + p, 783., 95. + p, 3., BOARD_FRAME_DARK);
     }
 }
-pub(crate) fn procedural_cell(x: f32, y: f32) {
-    draw_rectangle(x, y, 64., 64., Color::from_rgba(172, 127, 115, 255));
-    outline(x, y, 64., 64., 3., Color::from_rgba(43, 37, 33, 255));
+pub(crate) fn procedural_cell(x: f32, y: f32, alternating: bool) {
+    let stone = if alternating {
+        Color::from_rgba(97, 115, 113, 255)
+    } else {
+        Color::from_rgba(108, 125, 120, 255)
+    };
+    draw_rectangle(x, y, 64., 64., stone);
+    outline(x, y, 64., 64., 3., Color::from_rgba(37, 52, 59, 255));
     outline(
         x + 4.,
         y + 4.,
         56.,
         56.,
-        2.,
-        Color::from_rgba(214, 193, 167, 255),
+        1.,
+        Color::from_rgba(146, 159, 147, 255),
     );
 }
 pub(crate) fn decode_webp(bytes: &[u8]) -> image::RgbaImage {
@@ -534,6 +666,12 @@ pub(crate) fn localized_note(zh: bool, note: &str) -> &str {
         "note.no_moves" => "note.no_moves",
         "note.match" => "note.match",
         "note.no_match" => "note.no_match",
+        "note.choose_destination" => "note.choose_destination",
+        "note.force_swap_rejected" => "note.force_swap_rejected",
+        "note.force_swap_done" => "note.force_swap_done",
+        "note.swap_done" => "note.swap_done",
+        "note.swap_blocked" => "note.swap_blocked",
+        "note.portal_edge" => "note.portal_edge",
         "note.select_adjacent_tiles" => "note.select_adjacent_tiles",
         _ => return note,
     };

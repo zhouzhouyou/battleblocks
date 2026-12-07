@@ -1,7 +1,7 @@
 use super::*;
 impl Session {
     pub(super) fn controls(&mut self, frame: &mut Frame) {
-        if self.rogue_exit_input(frame) {
+        if self.rogue_dialog_input(frame) {
             return;
         }
         let old_zh = self.zh;
@@ -70,7 +70,11 @@ impl Session {
             || frame.ui_consumed
             || frame.pause_click
             || frame.over_click;
-        if self.rogue_exit.is_some() {
+        if self.rogue_dialog.is_some() {
+            return;
+        }
+        if self.choosing && self.rogue_entry_input(frame) {
+            frame.block_input = true;
             return;
         }
         if frame.key(KeyCode::L) {
@@ -103,6 +107,13 @@ impl Session {
         }
         if !self.choosing && !self.roguelike_between_battles() {
             self.plan_hint_input(frame);
+        }
+        if self.rogue.is_some()
+            && (frame.key(KeyCode::R) || (frame.pause_click && frame.restart_command))
+        {
+            self.request_rogue_start(roguelike::RunStart::Random);
+            frame.block_input = true;
+            return;
         }
         self.apply_restart_command(frame);
     }

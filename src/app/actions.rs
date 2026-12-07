@@ -235,18 +235,7 @@ impl Session {
         mut cast: Option<content::Skill>,
         commit_force: bool,
     ) -> bool {
-        let board_target = if frame.pointer.x >= 256.
-            && frame.pointer.x < 768.
-            && frame.pointer.y >= 110.
-            && frame.pointer.y < 622.
-        {
-            Some((
-                ((frame.pointer.x - 256.) / 64.) as usize,
-                ((frame.pointer.y - 110.) / 64.) as usize,
-            ))
-        } else {
-            None
-        };
+        let board_target = board_cell_at(frame.pointer);
         let cancel_target = frame.key(KeyCode::Escape)
             || frame.clicked(MouseButton::Right)
             || (self.targeting.is_some()
@@ -258,6 +247,7 @@ impl Session {
             self.projectile_drag = false;
             self.target_anchor = None;
             self.selected = None;
+            self.note = "note.select_adjacent_tiles";
             cast = None;
         }
         if !self.enemy_turn {
@@ -275,6 +265,7 @@ impl Session {
                     self.projectile_drag = false;
                     self.target_anchor = None;
                     self.selected = None;
+                    self.note = "note.select_adjacent_tiles";
                     cast = None;
                 }
             }
@@ -299,6 +290,9 @@ impl Session {
                             .is_some()
                         {
                             self.target_anchor = Some(target);
+                            self.note = "note.select_adjacent_tiles";
+                        } else {
+                            self.note = "note.portal_edge";
                         }
                     } else {
                         cast = Some(skill);
@@ -365,11 +359,10 @@ impl Session {
                 self.console.checkpoint(before.clone());
                 if self.enemy_turn {
                     self.enemy_mp -= pay.mana;
-                    self.apply_health_cost(pay.blood, true, effective);
                 } else {
                     self.mp -= pay.mana;
-                    self.apply_health_cost(pay.blood, false, effective);
                 }
+                let health_cost = self.apply_health_cost(pay.blood, self.enemy_turn, effective);
                 self.cooldowns.cast(self.enemy_turn as usize, skill);
                 self.new_role_states[self.enemy_turn as usize].record_cast(skill);
                 cast_this_frame = true;
@@ -483,17 +476,7 @@ impl Session {
                 self.turn_log
                     .current
                     .add(actual_heal, actual_damage, actual_mana);
-                let caster = &HEROES[if self.enemy_turn {
-                    self.enemy_id
-                } else {
-                    self.hero_id
-                }];
-                self.feedback = format!(
-                    "{} · {}  {}",
-                    if self.zh { caster.zh } else { caster.en },
-                    skill.name(self.zh),
-                    reward_summary(self.zh, actual_heal, actual_damage, actual_mana)
-                );
+                self.feedback.clear();
                 if content::skill_profile(effective, effect_rules)
                     .projectile
                     .is_some()
@@ -543,9 +526,11 @@ impl Session {
                 self.presentation.health_sources(
                     [before.hp, before.enemy_hp],
                     [self.hp, self.enemy],
+                    self.enemy_turn,
                     [actor_source, opponent_source],
+                    [health_cost.restored, applied.hit.restored],
                 );
-                self.feedback_time = 2.5;
+                self.feedback_time = if self.feedback.is_empty() { 0. } else { 2.5 };
                 self.action_done = effective.ends_turn();
                 self.extra_bonus += e.bonus;
                 self.armed |= e.armed;

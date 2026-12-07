@@ -6,22 +6,19 @@ ui.screen.draw_pause.abandon_return_to_main_menu	Abandon & return to main menu	�
 ui.hud.draw_turns.action_resolved	Action resolved	行动结算完成
 ui.shared.advanced	Advanced	进阶
 ui.menu.draw.after_casting	After casting	释放后
-ui.skills.draw_skill_details.after_hp	After: HP	结算后生命
 ui.screen.draw_pause.ai_difficulty	AI: {0} · {1}	AI 难度：{0} · {1}
-ui.screen.draw_opponents.ai_difficulty	AI difficulty · thinking depth	AI 难度 · 推演深度
-ui.screen.draw_opponents.depth_advanced	2 turns · reads the reply	两回合推演 · 预判反击
-ui.screen.draw_opponents.depth_beginner	Random · no lookahead	随机交换 · 不推演
-ui.screen.draw_opponents.depth_standard	1 action · immediate value	一步推演 · 即时收益
-ui.menu.draw.animated_preview	ANIMATED PREVIEW	角色动画预览
+ui.screen.draw_opponents.ai_difficulty	AI difficulty	AI 难度
+ui.screen.draw_opponents.depth_advanced	Plans ahead and predicts your reply	多步推演，预判反击
+ui.screen.draw_opponents.depth_beginner	Chooses a random swap	随机选择交换
+ui.screen.draw_opponents.depth_standard	Plays for immediate gains	优先考虑即时收益
 ui.screen.draw_top.audio_m	All audio / M	全部声音 / M
 ui.menu.draw.awakening	AWAKENING	觉醒能力
 ui.screen.draw_panel.awakening	Awakening	觉醒
 ui.screen.draw_panel.awakening_numbers	Each hero's trigger point and new HP cap are on its awakening page.	各角色的觉醒点与新生命上限见角色觉醒页。
-ui.screen.draw_opponents.back_choose_hero	Back: choose hero	上一步：选择角色
+ui.screen.draw_opponents.back_choose_hero	Back to heroes	返回选角
 ui.hud.draw_turns.battle_over	Battle over	战斗结束
 ui.menu.draw.before_casting	Before casting	释放前
 ui.shared.beginner	Beginner	入门
-ui.gravity.default	Default	默认
 ui.gravity.down	Down	向下
 ui.gravity.label	Gravity: {0}	重力：{0}
 ui.gravity.left	Left	向左
@@ -35,11 +32,19 @@ ui.turns.actions_text.board_reroll	Board reroll	重排棋盘
 ui.turns.actions_text.sleep	Sleep	沉睡
 ui.battlefield.draw_board.cancel_esc_right_click	Cancel · Esc / right click	取消 · Esc / 右键
 ui.shared.cd	CD	冷却
-ui.hud.draw_turns.chain	Chain	连锁
+ui.hud.draw_turns.chain	Chain {0}	连锁 {0}
+ui.hud.draw_turns.previous_chain	 · Chain {0}	 · 连锁 {0}
+ui.skills.card.cooling	Cooling {0}	冷却剩 {0}
+ui.skills.card.unavailable	Unavailable	当前不可用
+ui.skills.card.prepared	Already prepared	已准备
+ui.skills.card.missing_mana	Low mana	魔力不足
+ui.resource.cap_suffix	 / {0}	 / {0}
+ui.resource.awakened	Awakened	已觉醒
+ui.skills.card.base_cooldown	CD {0}	冷却 {0}
 ui.hud.status.damage	DMG +{0}%	伤害 +{0}%
-ui.hud.status.global	Global mods	全局修正
+ui.hud.status.global	Endgame ramp	终局加压
 ui.hud.status.healing	Healing −{0}%	治疗 −{0}%
-ui.hud.status.next_round	Next round	下回合
+ui.hud.status.next_round	Ramp next round	下回合加压
 ui.hud.status.round	Round {0}	第 {0} 回合
 ui.screen.draw_panel.chains_10_per_step_up_to_130_skill	Chains: +10% per step, up to 130%. Skills may differ.	连锁每层＋10%，最高130%；技能按各自说明结算。
 ui.actions.cast_skill.charging_expected_damage	Charging · expected damage:	冲锋中 · 预计伤害：
@@ -48,17 +53,23 @@ ui.resolution.resolve_pending.clear	Clear	消除
 ui.hud.draw_turns.clearing_matches	Clearing matches	正在消除
 ui.hints.draw_hints.click	click	点击执行
 ui.hints.draw_hints.click_a_row_to_play_pages	Click a row to play · ← → pages	点击条目即可执行 · ← → 翻页
-ui.menu.draw.click_a_skill_to_preview	Click a skill to preview	点击技能可预览效果
 ui.hud.draw_turns.click_a_target	click a target	点击棋盘选择目标
 ui.skills.draw_skill_details.click_board_to_confirm	Click board to confirm	点击棋盘确认释放
 ui.turns.swap_text.col	 COL	 整列
 ui.screen.draw_pause.continue	Continue	继续游戏
-ui.skills.draw_skill_details.cost	Cost: 	消耗：
-ui.turns.results_text.damage	damage	伤害
-ui.turn.advance_turn.damage	Damage:	伤害：
+ui.skills.draw_skill_details.cost	Cost: {0}	消耗：{0}
+ui.skills.detail.heading	{0} · {1}	{0} · {1}
+ui.skills.detail.your_hp	Your HP {0} → {1}	我方生命 {0} → {1}
+ui.skills.detail.enemy_hp	Enemy HP {0} → {1}	敌方生命 {0} → {1}
+ui.skills.detail.mana	MP {0} → {1}	魔力 {0} → {1}
+ui.skills.detail.forecast	After casting	预计结算
+ui.skills.detail.forecast_funded	After casting if funded	资源充足时的预计结算
+ui.skills.detail.range	{0}–{1}	{0}～{1}
+ui.skills.detail.awakens	Awakening · {0}	觉醒 · {0}
+ui.skills.detail.may_awaken	Possible awakening · {0}	可能觉醒 · {0}
+ui.hints.summary	{0} · {1} swaps	{0} · {1} 种交换
 ui.turn.advance_turn.sleep	Sleeping - turn skipped	沉睡 · 跳过本回合
 # 技能预览中标注预估伤害，而 turns.rs 里的 Damage 是日志回合结果
-ui.skills.draw_skill_details.damage	Damage:	预计伤害：
 ui.screen.draw_panel.damage_or_hp_payment_triggers_a_ne	Damage or HP payment triggers a new skin, healing and power.	受伤或支付生命到达血线后，更换皮肤、恢复生命并强化。
 ui.overlays.draw_overlays.defeat	DEFEAT	你输了
 ui.hud.draw_turns.defeat	Defeat	失败
@@ -66,49 +77,39 @@ ui.hints.draw_hints.dmg	Dmg 	伤
 ui.screen.draw_panel.dmg	DMG	伤害
 ui.menu.draw.each_hero_plays_differently	Each hero plays differently.	每个角色都有不同的战斗方式。
 ui.menu.draw.effect_preview	EFFECT PREVIEW	技能效果预览
-ui.menu.draw.character_form	Character form	角色形态
+ui.menu.draw.character_form	Character form: {0}	角色形态：{0}
 ui.menu.draw.cast_animation	Cast animation	施法动作
 ui.shared.enemy	Enemy	敌方
 ui.hud.draw_turns.enemy_is_choosing	Enemy is choosing	敌方思考中
 ui.hints.draw_hints.enemy_moves_view_only	Enemy moves: view only	敌方的交换，仅供查看
 ui.hud.draw_turns.enemy_turn	Enemy turn	敌方回合
-ui.screen.draw_opponents.enter_start_battle	Enter · Start battle	回车 / 点击 · 开始对战
+ui.screen.draw_opponents.enter_start_battle	Start battle [Enter]	开始对战 [Enter]
 ui.screen.draw_panel.esc_close	Esc: Close	Esc：关闭
 ui.screen.draw_opponents.excludes_your_hero	Excludes your hero	随机时不与己方角色重复
-ui.skills.draw_skill_details.expected_rewards	Expected rewards	预估收益
 ui.hints.draw_hints.first_clear_no_refill_chains	First clear; no refill chains	首轮收益，不含补充连锁
 ui.actions.cast_skill.flesh_casting	Flesh casting	血肉施法
 ui.screen.draw_panel.fullscreen	Fullscreen	全屏
 ui.screen.draw_game_over_buttons.home	Home	回到首页
-ui.hints.draw_hints.hover_to_list_click_to_play	Hover: swaps · Click: plans	悬停交换 · 点击组合提示
 ui.menu.draw.hp_20_max	HP +20% max	回复生命上限20%
 ui.shared.hp	HP	生命
 ui.hints.draw_hints.hp	HP+	治
-ui.skills.draw_skill_details.hp_change	HP change:	生命变化：
-ui.skills.draw_skill_details.hp_payment_triggers_awakening	HP payment triggers awakening	生命支付将触发觉醒
-ui.skills.draw_skill_details.if_funded_mana_too_low	If funded; mana too low	筹足魔力后可获；当前不足
 ui.screen.draw_panel.language	Language	语言
 ui.hud.draw_turns.last_turn	Last turn	上一回合
-ui.skills.draw_skill_details.mana	Mana:	魔力：
 ui.screen.draw_panel.match_3_identical_tiles_damage_hit	Match 3+ identical tiles. Damage hits your opponent.	连接三个以上同类方块消除；伤害作用于对手。
-ui.menu.draw.max_health	MAX HEALTH	生命上限
-ui.menu.draw.max_mana	MAX MANA	魔力上限
+ui.menu.draw.max_health	HP cap	生命上限
+ui.menu.draw.max_mana	MP cap	魔力上限
 ui.hints.draw_hints.move_rewards	Move rewards	移动收益
-ui.hints.draw_hints.moves	moves	种交换
 ui.hints.draw_hints.moves_hold_h	Hints H · Plans Shift+H	提示 H · 组合 Shift+H
 ui.hints.draw_hints.mp	MP+	魔
 ui.shared.mp	MP	魔力
 ui.menu.draw_passive_entries.new	New	新增
 ui.shared.next	Next >	下一页
 ui.shared.unknown	Unknown source	来源未知
-ui.menu.draw.next_choose_opponent	NEXT · CHOOSE OPPONENT	下一步：选择对手
-ui.skills.draw_skill_details.next_clear_100	Next clear: +100%	下次消除收益＋100%
+ui.menu.draw.next_choose_opponent	Choose opponent [Enter]	选择对手 [Enter]
 ui.menu.draw.next_clear_100	Next clear: +100%	下次消除：收益+100%
 ui.menu.draw.next_swap	Next swap	下次交换
-ui.hud.draw_turns.no_gain	no gain	无收益
 ui.hints.draw_hints.no_legal_exchanges	No legal exchanges	当前无可行交换
 ui.overlays.draw_reroll.no_swaps_cast_a_skill_reroll_f2	No swaps: cast a skill / reroll (F2)	无可交换：可施法 / 点击重排（F2）
-ui.hud.draw_turns.none_yet	None yet	暂无
 ui.skills.draw_skill_details.not_enough_hp_must_leave_1	Not enough HP; must leave 1	生命不足，支付后须剩1点
 ui.overlays.draw_passives.off	 · off	·未触发
 ui.screen.draw_panel.off	Off	关闭
@@ -122,22 +123,18 @@ ui.screen.draw_game_over_buttons.play_again	Play again	重来一局
 ui.overlays.draw_pockets.pocket	Pocket	口袋
 ui.shared.prev	< Prev	上一页
 ui.menu.draw.preview_the_effect_below	Preview the effect below.	在下方预览技能影响的方块。
-ui.menu.draw.preview_your_hero_and_skills_befor	Preview your hero and skills before battle	查看角色与技能，准备回合制对战
 ui.screen.draw_opponents.random_opponent	Random opponent	随机对手
-ui.skills.draw_skill_details.range_depends_on_target	Range depends on target	收益区间依目标而定
-ui.skills.draw_skill_details.refill_cascades_excluded	Refill cascades excluded	补充后的连锁未计入
+ui.skills.draw_skill_details.refill_cascades_excluded	Before refill cascades	未计补块后的连锁
 ui.menu.draw_passive_entries.replaces	Replaces	替换
 ui.screen.draw_pause.restart_battle	Restart battle	重开本局
-ui.menu.draw.select_hero	↑ / ↓: Select hero	↑ / ↓：选择角色
 ui.screen.draw_top.settings	Settings	设置
 ui.screen.draw_panel.settings	SETTINGS	游戏设置
 ui.screen.draw_pause.settings_menu	Settings menu	设置菜单
 ui.menu.draw.skills_click_to_preview	SKILLS · click to preview	技能 · 点击查看效果
 ui.shared.standard	Standard	标准
-ui.menu.draw.step_1_choose_your_hero	STEP 1 · CHOOSE YOUR HERO	第一步 · 选择角色
-ui.screen.draw_opponents.step_2_choose_opponent	STEP 2 · CHOOSE OPPONENT	第二步 · 选择对手
+ui.menu.draw.step_1_choose_your_hero	Choose your hero	选择角色
+ui.screen.draw_opponents.step_2_choose_opponent	Choose your opponent	选择对手
 ui.hud.draw_turns.swapping	Swapping	正在交换
-ui.skills.draw_skill_details.text	–	～
 ui.hud.draw_turns.text	: 	：
 ui.screen.draw_panel.the_triggering_hit_cannot_spill_ov	The triggering hit cannot spill over; later hits resolve normally.	触发觉醒的攻击不继续扣第二阶段生命；后续伤害正常结算。
 ui.screen.draw_panel.tile_guide	HOW TO PLAY	玩法指南
@@ -150,28 +147,41 @@ ui.screen.draw_panel.volume	Volume	音量
 ui.screen.draw_panel.volume_muted	Volume (muted)	音量（静音）
 ui.screen.draw_panel.window	Window	窗口
 ui.shared.you	You	我方
-ui.screen.draw_opponents.your_hero	Your hero	你的角色
+ui.screen.draw_opponents.your_hero	Your hero: {0}	你的角色：{0}
 ui.hud.draw_turns.your_turn	Your turn	你的回合
 note.skill_cast	Skill cast	技能已释放
 note.not_enough_mana	Not enough mana	魔力不足
 note.no_moves	No moves: board refreshed	无可用交换，棋盘已刷新
 note.match	Match!	消除成功！
-note.no_match	No match: choose another tile	未形成三消，请重新选择
+note.no_match	This swap makes no match. Choose another tile.	这次交换不会形成三消，请选择其他方块。
+note.choose_destination	Choose a swap destination or select another tile.	选择交换目标，或改选其他方块。
+note.force_swap_rejected	Choose an adjacent swap that changes tiles without a match.	请选择能移动方块且不会消除的相邻交换。
+note.force_swap_done	Swap complete. Your turn continues.	移动完成，你可以继续行动。
+note.swap_done	Exchange complete	交换完成
+note.swap_blocked	A portal blocks this exchange. Choose another tile.	传送门阻挡了这次交换，请选择其他方块。
+note.portal_edge	Choose an internal tile edge for the first gate.	第一扇门必须放在棋盘内部的方块边上。
+ui.hud.targeting	{0} · {1}	{0} · {1}
+ui.portal.first_bottom	First gate · Choose an internal bottom edge	第一扇门 · 选择棋盘内部的方块下边
+ui.portal.first_right	First gate · Choose an internal right edge	第一扇门 · 选择棋盘内部的方块右边
+ui.portal.second_column	Second gate · Choose a different column	第二扇门 · 请选择不同列
+ui.portal.second_row	Second gate · Choose a different row	第二扇门 · 请选择不同行
 hero.hp_awaken_trigger	Awaken: {0} ({1}%)	觉醒点 {0}（{1}%）
 hero.hp_new_cap	New HP cap: {0} ({1}%)	恢复后上限 {0}（{1}%）
-hero.mana_unlocked	Unlock: {0}	觉醒后 {0}
-hero.awakening_tooltip	Gold: awakening at {0} HP ({1}%)\nBlue: new HP cap {2} ({3}%)\nAwakening restores HP to the new cap	金色菱形：觉醒点 {0}（{1}%）\n蓝色菱形：恢复后上限 {2}（{3}%）\n觉醒时恢复至新的生命上限
-hero.awakening_overlay	Awakening: {0} HP ({1}%)\nNew HP cap: {2} ({3}%)\nDamage triggers healing and power\n{4}	觉醒点：{0}（{1}%）\n觉醒后上限：{2}（{3}%）\n受伤触线后恢复生命并强化\n{4}
+hero.awakening_tooltip	Gold marker: awaken at {0} HP ({1}%)\nNew HP cap: {2} ({3}%)\nAwakening restores HP to the new cap	金色标记：觉醒点 {0}（{1}%）\n觉醒后上限 {2}（{3}%）\n觉醒时恢复至新的生命上限
+hero.awakening_overlay	Awaken at {0} HP ({1}%)\nNew HP cap: {2} ({3}%)\n{4}	觉醒点：{0}（{1}%）\n觉醒后上限：{2}（{3}%）\n{4}
 hero.current_hp_cap	Current HP cap: {0}	当前生命上限：{0}
-hero.mana_locked	MP cap locked: {0}	魔力上限锁定：{0}
-hero.mana_unlocks	Awakening unlocks {0} MP	觉醒后解锁至{0}魔力
-hero.mana_cap_tooltip	Current MP cap: {0}\nAwakening unlocks MP cap: {1}\nLock marks the currently available capacity	当前魔力上限：{0}\n觉醒后解锁魔力上限：{1}\n锁的位置表示当前可用容量
+hero.mana_unlocks	After awakening: {0} MP cap	觉醒后魔力上限 {0}
+hero.mana_cap_tooltip	Current MP cap: {0}\nAfter awakening: {1}\nStriped capacity unlocks on awakening	当前魔力上限：{0}\n觉醒后上限：{1}\n斜纹区在觉醒后解锁
 hero.mana_cap_basic	MP cap: {0}	魔力上限：{0}
-combat.reward_summary	+{0} HP · {1} damage · +{2} MP	生命 +{0} · 伤害 {1} · 魔力 +{2}
+combat.reward_hp	{0} HP	生命 {0}
+combat.reward_damage	{0} damage	伤害 {0}
+combat.reward_mp	{0} MP	魔力 {0}
+combat.latest_clear	Latest clear · {0}	本次消除 · {0}
 combat.awakening_banner	AWAKENING	觉醒
 combat.health_gain	+{0} HP	+{0} 生命
 combat.popup_damage	Damage {0}	受伤 {0}
 combat.popup_heal	Heal {0}	回复 {0}
+combat.popup_compact	{0} · {1} · {2}	{0} · {1} · {2}
 battle.enemy_hp_preview	Enemy HP → {0}{1}	敌方生命 → {0}{1}
 battle.enemy_hp_awakening_suffix	 · Awakening	 · 将觉醒
 battle.replace_passive	Replaces: {0}	替代：{0}
@@ -265,15 +275,11 @@ hero.awakening.imp	Balanced bonus: +4 → +6; Blast: 12 → 14 per tile	平衡�
 hero.awakening.chort	Blood fury threshold: 35% → 50%	血怒触发线35% → 50%
 hero.awakening.zombie	1 HP pays 2 MP (round HP up); blood-paid damage +20%	1生命抵2魔力（生命向上取整）；代付技能伤害+20%
 feedback.blood_cast	Flesh casting -{0} HP · HP {1} → {2} · MP {3} → {4}	血肉施法 生命 -{0} · 生命 {1} → {2} · 魔力 {3} → {4}
-hero.opponent_awakening_preview	Trigger: {0} HP ({1}%)\nNew cap: {2} HP ({3}%)\n{4}	觉醒点 {0}（{1}%）\n新生命上限 {2}（{3}%）\n{4}
-skill.blood_payment_preview	-{0} HP → {1} !	生命 -{0} → {1} !
-skill.enemy_awakening_preview	Enemy awakens: HP → {0}	敌方将觉醒：生命 → {0}
 skill.cost_with_blood	{0} MP + {1} HP !	{0} 魔力 + {1} 生命 !
 skill.cost_mana_only	{0} MP	{0} 魔力
 settings.language_chinese	中文	中文
 settings.language_english	English	English
 note.select_adjacent_tiles	Select two adjacent tiles	选择两个相邻方块
-ui.menu.draw.lore_file	CHARACTER FILE	人物档案
 ui.menu.draw.lore_intro	CHARACTER	人物介绍
 ui.menu.draw.lore_traits	TRAITS	人物特质
 ui.menu.draw.lore_lines	VOICE LINES	台词
@@ -284,8 +290,20 @@ ui.screen.draw_panel.fatigue_strip	The status panel above the player sidebar sho
 
 ui.selection.new	New	新角色
 ui.selection.legacy	Legacy	老角色
-ui.selection.group_hint	Tab: switch group	Tab：切换分组
 ui.selection.random_in_group	This group, excluding your hero	本组随机，排除自己
+ui.selection.duel	Quick duel · One battle against the AI	快速对战 · 与 AI 对战一场
+ui.selection.group_size	{0} ({1})	{0}（{1}）
+ui.selection.hero_keys	↑ ↓ Hero · Tab Group	↑ ↓ 选角色 · Tab 切换分组
+ui.selection.detail_keys	PgUp / PgDn · Hero details	PgUp / PgDn 切换角色资料
+ui.selection.opponent_keys	Arrow keys: choose opponent · Tab: switch roster	方向键选择对手 · Tab 切换分组
+ui.selection.detail.stats	Stats	属性
+ui.selection.detail.passives	Passives	被动
+ui.selection.no_passives	This hero has no passive abilities.	该角色没有被动技能。
+ui.selection.detail.awaken	Awaken	觉醒
+ui.selection.detail.lore	Lore	档案
+ui.selection.detail.awakening	Awakening	觉醒能力
+ui.selection.opponent_preview	Choose a character to see how they awaken.	选择一名角色，查看其觉醒条件和效果。
+ui.selection.hero_resources	HP {0}   MP {1}	生命 {0}   魔力 {1}
 note.invalid_target	Invalid target: choose another position	目标无效，请选择其他位置
 ui.hints.plans.title	AI plans	AI 组合提示
 ui.hints.plans.description	Click a plan to run it · Esc to close	点击方案执行 · Esc 关闭
@@ -301,7 +319,7 @@ ui.hints.plans.awakening_result	Awakens → {0}	觉醒 → {0}
 ui.hints.plans.none	No executable plans	当前没有可执行方案
 ui.hints.plans.pages	{0} / {1}	第 {0}/{1} 页
 ui.hints.plans.position_changed	Position changed; hint plan stopped	局面已变化，已停止提示方案
-ui.portal.choose_first_preview	Choose the first gate, then hover to preview links and clear rewards.	先选第一扇门，再移动鼠标预览连接与消除收益。
+ui.portal.choose_first_preview	Place the first gate to preview the link.	放置第一扇门后可预览连接。
 settings.general	General	通用
 settings.display	Display	显示
 settings.sound	Sound	声音
@@ -372,7 +390,6 @@ projectile.end.fuse	Fuse expired	引信到期
 projectile.end.penetrations	Penetration limit	穿透引爆
 projectile.launch	{0} · Projectile in flight	{0} · 弹珠飞行中
 projectile.flying	Projectile in flight	弹珠飞行中
-projectile.result	{0} · HP {1} · DMG {2} · MP {3}	{0} · 治疗 {1} · 伤害 {2} · 魔力 {3}
 projectile.lane	Sling area	弹弓操作区
 hero.awakening.slingshot	Pulley overdrive: launch speed +15%. Heavy slingshot unlocks alchemical rounds with 75% more mass, exploding after 0.8 s or on earlier landing. Tile-effect percentages stay the same.	滑轮增压：弹丸初速提高15%；重型解锁重75%、飞行0.8秒或提前落地引爆的炼金爆弹；方块收益比例不变
 projectile.ammo.solid	Solid	实心弹
@@ -388,13 +405,22 @@ build.speed4	Speed ×4	速度 ×4
 build.speed12	Speed ×12	速度 ×12
 settings.battle_speed	Battle speed	战斗速度
 settings.battle_speed_help	Applies immediately to combat, animations and AI pacing.	立即调整战斗、动画与 AI 行动等待速度。
-rogue.new	Bounty Trail [B]	构筑新局 [B]
-rogue.continue	Continue [C]	继续 [C]
-rogue.daily	Daily seed	每日种子
+rogue.new	New run [B]	开始新局 [B]
+rogue.continue	Continue [C]	继续挑战 [C]
+rogue.daily	Daily run	每日挑战
+rogue.restart	Restart Bounty Trail	重开悬赏之路
+rogue.entry.title	Bounty Trail	悬赏之路
+rogue.entry.summary	{0}-floor campaign	{0} 层构筑挑战
+rogue.entry.saved	Saved · Floor {0}/{1}	已存档 · 第 {0}/{1} 层
+rogue.replace.title	Replace your Bounty Trail run?	覆盖当前悬赏之路进度？
+rogue.replace.message	Starting over removes the current run and its checkpoint.	开始新挑战将清除当前局和它的存档。
+rogue.replace.keep	Keep current run	保留当前进度
+rogue.replace.new	Replace with new run	覆盖并开新局
+rogue.replace.daily	Start daily run	覆盖并开始每日挑战
 rogue.title	BOUNTY TRAIL · Slingshot build	悬赏之路 · 弹弓手构筑
 rogue.boss	Final boss	最终首领
 rogue.elite	Elite encounter	精英悬赏
-rogue.encounter	Bounty {0}	悬赏 {0}
+rogue.encounter	Layer {0}	第 {0} 层
 rogue.perk	{0} · T{1}	{0} · T{1}
 rogue.threat.zombie	Threat: healing and endurance	威胁：恢复与持久战
 rogue.threat.imp	Threat: healing converted to attacks	威胁：治疗转攻击
@@ -403,7 +429,6 @@ rogue.threat.wizard	Threat: powerful mana-fueled skills	威胁：高魔力技能
 rogue.threat.elf	Threat: ranged damage and healing	威胁：远程攻击与治疗
 rogue.threat.goblin	Threat: resource theft	威胁：掠夺棋盘资源
 rogue.hidden	HP and mana unknown	生命和魔力未知
-rogue.intel	Starting HP {0}|Mana cap {1}	初始生命 {0}|基础魔力上限 {1}
 rogue.bounty	Bounty: {0} gold	悬赏：{0} 金币
 rogue.tree.solid	Reward focus: solid shot	奖励倾向：实弹
 rogue.tree.blast	Reward focus: blast shot	奖励倾向：爆破
@@ -412,19 +437,13 @@ rogue.tree.mana	Reward focus: mana	奖励倾向：魔力
 rogue.shop	Visit shop	前往商店
 rogue.price	{0} · {1} gold	{0} · {1} 金币
 rogue.sold	Sold out	已售出
-rogue.buy.hp	Heal potion · 20	治疗药水 · 20
-rogue.buy.mp	Mana potion · 20	魔力药水 · 20
-rogue.buy.cooldown	Cooldown potion · 20	冷却药水 · 20
-rogue.route	Choose your next stop	选择下一站
+rogue.route	Choose one route for this layer	为本层选择一条路线
 rogue.victory	Trail completed · Boss defeated	挑战完成 · 首领已击败
 rogue.defeat	Your trail ends here	本次悬赏之路结束
 rogue.end.help	Try a different route or combine both.|A fresh run resets upgrades, gold and bounty progress.	可以尝试另一条路线，或组合实弹与爆破。|重新开始会重置强化、金币与悬赏进度。
 rogue.auto.on	Auto: ON	自动：开启
 rogue.auto.off	Auto: OFF	自动：关闭
-rogue.battle.stage	Bounty {0}/18	悬赏 {0}/18
-rogue.potion.hp	Heal 150 · {0} left	治疗150 · 剩余{0}
-rogue.potion.mp	Mana +60 · {0} left	魔力+60 · 剩余{0}
-rogue.potion.cooldown	Reset cooldowns · {0} left	清空冷却 · 剩余{0}
+rogue.battle.progress	Progress {0}/{1}	进度 {0}/{1}
 rogue.battle_note	Aim or match tiles; potions below.	瞄准或交换消除；药水见棋盘下方。
 rogue.velocity	Launch speed	初速强化
 rogue.pierce	Piercing yield	穿透增伤
@@ -491,26 +510,18 @@ rogue.rating.b	B	B
 rogue.final_stats	Seed {0} · Heat {1}	种子 {0} · 升阶 {1}
 rogue.shop.reroll	Reroll shop · 10 gold	刷新商店 · 10 金币
 rogue.event	Visit event	前往事件
-rogue.event.help	Choose one outcome before returning to the bounty.	选择一项，再返回悬赏。
+rogue.event.help	Choose an outcome to finish the encounter.	选择一项，结算本次事件。
 rogue.event.rest	Wayside rest	路旁休整
-rogue.event.rest.heal	Recover 30% HP	恢复30%生命
-rogue.event.rest.cap	Max HP +10	生命上限+10
 rogue.event.shrine	Blood shrine	血祭神龛
-rogue.event.shrine.pay	Pay 15% max HP: gain a T2 skill	支付15%最大生命：获得T2技能
-rogue.event.shrine.leave	Leave	离开
 rogue.event.gamble	Bounty gambler	悬赏赌徒
-rogue.event.gamble.pay	Pay 30 gold: 50% chance of a T2 skill	支付30金币：50%获得T2技能
-rogue.event.gamble.leave	Leave	离开
 rogue.chapter_boss	Chapter boss	章节首领
 rogue.auto.hints	Auto: hints paused	自动：提示暂停
 rogue.renegade	Renegade Slingshot	荒原弹弓手
-rogue.modifier.enemy_mana	Enemy starts with 40 mana	敌方开局获得 40 魔力
-rogue.modifier.no_potions	Potions disabled this fight	本场禁用战斗药水
-rogue.potion.locked	Potions disabled this fight	本场禁用战斗药水
+rogue.modifier.enemy_mana	Enemy starts with {0} mana	敌方开局获得 {0} 魔力
 rogue.reward.title	Choose one reward	选择一项奖励
 rogue.reward.skip	Skip · +20 gold	放弃 · +20 金币
-rogue.contract.swift	Win within 8 rounds · +30 gold	合同：8 回合内获胜 · +30 金币
-rogue.contract.unscathed	Finish above 50% HP · +30 gold	合同：结束时生命高于 50% · +30 金币
+rogue.contract.swift	Win within {1} rounds · +{0} gold	合同：{1} 回合内获胜 · +{0} 金币
+rogue.contract.unscathed	Finish above {1}% HP · +{0} gold	合同：结束时生命高于 {1}% · +{0} 金币
 rogue.contract.done	Contract complete · +{0} gold	合同完成 · +{0} 金币
 rogue.contract.failed	Contract not met	合同未完成
 rogue.hp	HP {0}/{1}	生命 {0}/{1}
@@ -524,12 +535,11 @@ rogue.group.healing	Healing	恢复
 rogue.group.mana	Mana	魔力
 rogue.shop.title	Shop	商店
 rogue.shop.potions	Battle potions	战斗药水
-rogue.shop.stock	Owned: {0}	已持有 {0}
 debug.help.win	Battle\twin ends the active battle in your favor	战斗\twin 直接赢得当前战斗
 debug.help.command_history	Commands\tUp and Down browse command history	命令\t↑ / ↓ 浏览历史命令
 debug.win.live_battle	win requires an active battle.	win 只能在进行中的战斗里使用。
 rogue.build.inspect	View build	查看构筑
-rogue.back	Back to bounties	返回悬赏
+rogue.back	Back to route	返回路线
 rogue.evolution.solid	Shattershot	裂震实弹
 rogue.evolution.blast	Overcharge	过载爆弹
 rogue.evolution.solid.effect	Solid shots burst at every pierced tile, clearing its neighbors.	实弹每穿透一格就震碎上下左右的相邻方块。
@@ -556,13 +566,39 @@ rogue.build.cross.solid_mana	Solid shot + Mana	实弹＋魔力
 rogue.build.cross.healing_mana	Healing + Mana	恢复＋魔力
 rogue.perk.upgrade	{0} · T{1} → T{2}	{0} · T{1} → T{2}
 rogue.effect.change	{0} → {1}	{0} → {1}
-rogue.intel.final	Starting HP {0}|Mana cap {1}	初始生命 {0}|魔力上限 {1}
+rogue.intel.final	Enemy HP {0} · Mana cap {1}	敌方生命 {0} · 魔力上限 {1}
 rogue.build.stats.solid	Light slingshot piercing · Damage {0}% · Mana {1}%	轻弓穿透总收益 · 伤害 {0}% · 魔力 {1}%
 rogue.build.stats.blast	Heavy blast · Radius {0} · Damage {1}% · Healing {2}% · Mana {3}%	重型爆弹总效果 · 半径 {0} 格 · 伤害 {1}% · 治疗 {2}% · 魔力 {3}%
 rogue.build.stats.blast_locked	Heavy explosive ammo unlocks on awakening or with a blast upgrade.	重型爆弹可通过觉醒或指定的爆破强化解锁。
 rogue.build.stats.healing	Turn-end healing before caps: {0} HP · Max HP {1}	回合结束治疗合计 {0} · 生命上限 {1}
 rogue.build.stats.mana	Turn-end mana before caps: {0} · Mana cap {1}	回合结束回魔合计 {0} · 魔力上限 {1}
-rogue.room.shop	Buy upgrades and battle potions.	购买强化和战斗药水。
+rogue.room.shop	Buy upgrades and potions, then advance a layer.	购买强化和药水，离店后进入下一层。
 rogue.room.event_title	Event	事件
-rogue.room.event	Discover a roadside encounter.	探索一场路边奇遇。
-rogue.room.unavailable	Unavailable this round	本场不可访问
+rogue.room.event	Resolve a roadside encounter, then advance a layer.	处理路边奇遇，结算后进入下一层。
+rogue.entry_hp	Enter battle with {0}/{1} HP	入场生命 {0}/{1}
+rogue.auto.potions.on	Auto potions	自动用药
+rogue.auto.potions.off	Manual potions	手动用药
+rogue.potion.detail.hp	Healing potion · Restore up to {0} HP	治疗药水 · 最多恢复 {0} 生命
+rogue.potion.detail.mp	Mana potion · Restore up to {0} mana	魔力药水 · 最多恢复 {0} 魔力
+rogue.potion.detail.cooldown	Cooldown potion · Reset your skill cooldowns	冷却药水 · 清空己方技能冷却
+rogue.potion.count	Owned {0}	持有 {0}
+rogue.potion.stock_full	Potion inventory is full	该药水库存已满
+rogue.shop.insufficient_gold	Insufficient gold	金币不足
+rogue.potion.wait	Wait for the battle to settle	等待战斗结算
+rogue.potion.empty	Out of stock	库存为零
+rogue.potion.enemy_turn	Available on your turn	己方回合可用
+rogue.potion.hp_full	HP is full	生命已满
+rogue.potion.mp_full	Mana is full	魔力已满
+rogue.potion.no_cooldown	All available skills are ready	已解锁技能均无冷却
+rogue.potion.hints	Close the move hints to use a potion	关闭行动提示后可用药
+rogue.event.action.heal	Rest and recover	休息并恢复
+rogue.event.action.cap	Raise your HP cap	提高生命上限
+rogue.event.action.shrine	Make an offering	献祭生命
+rogue.event.action.gamble	Place a bet	下注
+rogue.event.action.leave	Leave	离开
+rogue.event.preview.hp	HP {0}/{1} → {2}/{3}	生命 {0}/{1} → {2}/{3}
+rogue.event.preview.shrine	−{0} HP · Gain a T2 upgrade	生命 −{0} · 获得 T2 强化
+rogue.event.preview.gamble	−{0} gold · {1}% chance of a T2 upgrade	金币 −{0} · {1}% 概率获得 T2 强化
+rogue.radius.change	Blast radius {0} → {1} tiles	爆炸半径 {0} → {1} 格
+rogue.radius.total	Blast radius {0} tiles	爆炸半径 {0} 格
+rogue.shop.leave	Leave shop	离开商店

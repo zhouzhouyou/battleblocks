@@ -24,7 +24,7 @@ pub(crate) struct Session {
     rogue_save_text: Option<String>,
     rogue_heat: u8,
     rogue_upgrade: Option<roguelike::UpgradeReveal>,
-    rogue_exit: Option<roguelike::ExitChoice>,
+    rogue_dialog: Option<roguelike::RogueDialog>,
     rogue_build_tab: usize,
     rendering: bool,
     defeat: Option<Texture2D>,
@@ -347,7 +347,7 @@ impl Session {
             saved_rogue: None,
             rogue_save_text: None,
             rogue_upgrade: None,
-            rogue_exit: None,
+            rogue_dialog: None,
             rogue_build_tab: 0,
             rogue_heat: 0,
             rendering,
@@ -594,7 +594,7 @@ impl Session {
         }
         self.rogue = None;
         self.rogue_upgrade = None;
-        self.rogue_exit = None;
+        self.rogue_dialog = None;
         self.choosing = true;
         self.interface.opponent_step = false;
         self.targeting = None;
@@ -1034,7 +1034,7 @@ impl Session {
     }
     pub(crate) fn frame(&mut self) {
         let mut frame = Frame::new();
-        if self.rogue_exit.is_none() && !self.console_input(&mut frame) {
+        if self.rogue_dialog.is_none() && !self.console_input(&mut frame) {
             return;
         }
         self.controls(&mut frame);
@@ -1047,7 +1047,7 @@ impl Session {
             return;
         }
         self.ensure_battle_resources();
-        if self.rogue_exit.is_none() {
+        if self.rogue_dialog.is_none() {
             self.tick(&mut frame);
         }
         self.draw(&frame);

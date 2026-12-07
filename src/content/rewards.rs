@@ -122,6 +122,7 @@ pub struct Payment {
 pub fn payment(hero: usize, hp: i32, mp: i32, skill: Skill) -> Option<Payment> {
     payment_in(hero, hp, mp, skill, Rules::default())
 }
+#[cfg(test)]
 pub fn blood_cost(hero: usize, awake: bool, missing: i32) -> i32 {
     let missing = missing.max(0);
     let mut blood = missing * 2;

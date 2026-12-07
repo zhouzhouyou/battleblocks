@@ -190,10 +190,14 @@ fn sidebar_labels_are_short_and_localized() {
         }
     }
     assert_eq!(
-        reward_summary(true, 3, 12, 0),
-        "生命 +3 · 伤害 12 · 魔力 +0"
+        reward_summary(true, 3, 12, 0).as_deref(),
+        Some("生命 +3 · 伤害 12")
     );
-    assert_eq!(reward_summary(false, 3, 12, 0), "+3 HP · 12 damage · +0 MP");
+    assert_eq!(
+        reward_summary(false, -3, 0, 12).as_deref(),
+        Some("-3 HP · +12 MP")
+    );
+    assert_eq!(reward_summary(false, 0, 0, 0), None);
     assert_eq!(cost_text(true, 25, 50), "25 魔力 + 50 生命 !");
     assert_eq!(cost_text(true, 100, 0), "100 魔力");
     assert_eq!(cost_text(false, 25, 50), "25 MP + 50 HP !");
@@ -398,8 +402,11 @@ fn selection_tabs_fit_above_each_list_without_overlapping_other_controls() {
                 assert!(previous.x + previous.w < tab.x);
             }
             if opponents {
-                let difficulty = ui::difficulty_rect(i);
-                assert!(difficulty.y + difficulty.h < tab.y);
+                for index in 0..3 {
+                    let difficulty = ui::difficulty_rect(index);
+                    assert!(!difficulty.overlaps(&tab));
+                    assert!(!difficulty.overlaps(&area));
+                }
             }
         }
         for group in content::HeroGroup::ALL {

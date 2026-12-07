@@ -38,13 +38,16 @@ impl Construction {
 }
 
 pub const CHAPTER_SIZE: usize = 6;
-const FINAL_BOSS_HEALTH_PERCENT: u8 = 173;
-pub const ENCOUNTERS: usize = CHAPTER_SIZE * 3;
+const FINAL_BOSS_HEALTH_PERCENT: u8 = 222;
+pub const LAYERS: usize = CHAPTER_SIZE * 3;
 const LEGACY_CELLS: usize = 16;
 const LEGACY_PENDING_LIMIT: usize = 5;
 pub const PERK_CAPACITY: usize = LEGACY_CELLS + LEGACY_PENDING_LIMIT + Kind::ALL.len();
 pub const EVOLUTION_REQUIREMENT: u8 = 4;
 pub const SHOP_PERK_PRICE: i32 = 35;
+pub const SHOP_POTION_PRICE: i32 = 20;
+pub const HEAL_POTION_AMOUNT: i32 = 150;
+pub const MANA_POTION_AMOUNT: i32 = 60;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tree {
     Solid,
@@ -81,16 +84,6 @@ pub enum BountyKind {
 pub enum BountyModifier {
     None,
     EnemyMana,
-    NoPotions,
-}
-impl BountyModifier {
-    pub fn description(self) -> Option<&'static str> {
-        match self {
-            Self::None => None,
-            Self::EnemyMana => Some("rogue.modifier.enemy_mana"),
-            Self::NoPotions => Some("rogue.modifier.no_potions"),
-        }
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Contract {
@@ -98,6 +91,8 @@ pub enum Contract {
     Unscathed,
 }
 impl Contract {
+    pub const SWIFT_ROUNDS: u32 = 8;
+    pub const UNSCATHED_PERCENT: i32 = 50;
     pub fn description(self) -> &'static str {
         match self {
             Self::Swift => "rogue.contract.swift",
@@ -109,8 +104,8 @@ impl Contract {
     }
     pub fn met(self, round: u32, hp: i32, cap: i32) -> bool {
         match self {
-            Self::Swift => round <= 8,
-            Self::Unscathed => hp * 100 > cap.max(1) * 50,
+            Self::Swift => round <= Self::SWIFT_ROUNDS,
+            Self::Unscathed => hp * 100 > cap.max(1) * Self::UNSCATHED_PERCENT,
         }
     }
 }
@@ -387,6 +382,13 @@ pub enum EventKind {
     Shrine,
     Gamble,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventOutcome {
+    Rest { hp: i32, cap: i32 },
+    Shrine { cost: i32 },
+    Gamble { cost: i32, chance: usize },
+    Leave,
+}
 impl EventKind {
     pub fn title(self) -> &'static str {
         match self {
@@ -395,17 +397,14 @@ impl EventKind {
             Self::Gamble => "rogue.event.gamble",
         }
     }
-    pub fn option(self, i: usize) -> &'static str {
-        match (self, i) {
-            (Self::Rest, 0) => "rogue.event.rest.heal",
-            (Self::Rest, _) => "rogue.event.rest.cap",
-            (Self::Shrine, 0) => "rogue.event.shrine.pay",
-            (Self::Shrine, _) => "rogue.event.shrine.leave",
-            (Self::Gamble, 0) => "rogue.event.gamble.pay",
-            (Self::Gamble, _) => "rogue.event.gamble.leave",
-        }
-    }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouteChoice {
+    Bounty(usize),
+    Shop,
+    Event,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bounty {
     pub hero: usize,
@@ -419,10 +418,10 @@ pub struct Bounty {
     pub contract: Option<Contract>,
     pub enemy_perks: [Option<Perk>; 3],
 }
-const STAGE_HEALTH: [u8; ENCOUNTERS] = [
+const STAGE_HEALTH: [u8; LAYERS] = [
     16, 24, 35, 46, 58, 72, 56, 62, 71, 78, 86, 98, 88, 98, 107, 115, 127, 168,
 ];
-const STAGE_MANA: [u8; ENCOUNTERS] = [
+const STAGE_MANA: [u8; LAYERS] = [
     18, 27, 36, 48, 60, 78, 57, 64, 71, 79, 86, 100, 83, 95, 105, 115, 129, 176,
 ];
 impl Bounty {
@@ -486,6 +485,34 @@ fn enemy_perks(hero: usize, kind: BountyKind) -> [Option<Perk>; 3] {
         _ => [p(Kind::Vitality, 1), p(Kind::Regeneration, 1), None],
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RoomSpawn {
+    chance: u8,
+    offered: bool,
+}
+
+impl RoomSpawn {
+    const BASE_CHANCE: u8 = 20;
+
+    fn refresh(&mut self, state: &mut u64) {
+        self.offered = roll_from(state, 100) < usize::from(self.chance);
+        self.chance = if self.offered {
+            Self::BASE_CHANCE
+        } else {
+            (self.chance + Self::BASE_CHANCE).min(100)
+        };
+    }
+}
+
+impl Default for RoomSpawn {
+    fn default() -> Self {
+        Self {
+            chance: Self::BASE_CHANCE,
+            offered: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub phase: Phase,
@@ -494,12 +521,14 @@ pub struct Run {
     evolutions: u8,
     progress: [u8; 2],
     pub contract_result: Option<(Contract, bool)>,
+    pub stage: usize,
     pub wins: usize,
     pub gold: i32,
     pub hp: i32,
     pub hp_cap: i32,
     pub potions: [u8; 3],
     pub auto: bool,
+    pub auto_potions: bool,
     pub bounty: Option<Bounty>,
     pub bounties: Vec<Bounty>,
     pub shop: Vec<Option<Perk>>,
@@ -508,9 +537,9 @@ pub struct Run {
     pub rating: Option<Rating>,
     pub seed: u64,
     pub heat: u8,
-    pub room_used: bool,
-    shop_visited: bool,
     state: u64,
+    shop_spawn: RoomSpawn,
+    event_spawn: RoomSpawn,
 }
 impl Run {
     #[cfg(test)]
@@ -525,12 +554,14 @@ impl Run {
             evolutions: 0,
             progress: [0; 2],
             contract_result: None,
+            stage: 0,
             wins: 0,
             gold: 45,
             hp,
             hp_cap: hp,
             potions: [2, 1, 1],
             auto: false,
+            auto_potions: true,
             bounty: None,
             bounties: vec![],
             shop: vec![],
@@ -539,9 +570,9 @@ impl Run {
             rating: None,
             seed,
             heat,
-            room_used: false,
-            shop_visited: false,
             state: seed.max(1),
+            shop_spawn: RoomSpawn::default(),
+            event_spawn: RoomSpawn::default(),
         };
         run.next_route();
         run
@@ -553,7 +584,7 @@ impl Run {
         // Mix adjacent run seeds and encounter numbers without consuming reward RNG.
         let mut seed = self
             .seed
-            .wrapping_add((self.wins as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+            .wrapping_add((self.stage as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
         seed = (seed ^ (seed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         seed = (seed ^ (seed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         seed ^ (seed >> 31)
@@ -676,13 +707,13 @@ impl Run {
         {
             std::cmp::Ordering::Greater => Tree::Solid,
             std::cmp::Ordering::Less => Tree::Blast,
-            std::cmp::Ordering::Equal if self.wins % 2 == 0 => Tree::Solid,
+            std::cmp::Ordering::Equal if self.stage % 2 == 0 => Tree::Solid,
             std::cmp::Ordering::Equal => Tree::Blast,
         }
     }
 
     pub fn next_route(&mut self) {
-        if self.wins >= ENCOUNTERS || !self.rewards.is_empty() {
+        if self.stage >= LAYERS || !self.rewards.is_empty() {
             return;
         }
         self.phase = Phase::Route;
@@ -690,55 +721,72 @@ impl Run {
         if !self.bounties.is_empty() {
             return;
         }
-        let chapter = self.wins / CHAPTER_SIZE;
-        let final_boss = self.wins == ENCOUNTERS - 1;
-        let kind = if self.boss_ahead() {
-            BountyKind::Boss
-        } else if self.wins % CHAPTER_SIZE == 2 {
-            BountyKind::Elite
+        self.refresh_rooms();
+        let primary = if self.boss_ahead() {
+            self.special_bounty(BountyKind::Boss)
+        } else if self.stage % CHAPTER_SIZE == 2 {
+            self.special_bounty(BountyKind::Elite)
         } else {
-            BountyKind::Normal
+            self.normal_bounty(self.normal_bounty_variant())
         };
-        if kind == BountyKind::Normal {
-            let heroes = [6, 4, 5, 2, 1, 3];
-            for i in 0..3 {
-                let tree = if i == 0 {
-                    self.firepower_focus()
-                } else if i == 1 {
-                    Tree::Healing
-                } else {
-                    Tree::Mana
-                };
-                let hero = heroes[(self.wins + i) % heroes.len()];
-                self.bounties.push(Bounty {
-                    hero,
-                    health: STAGE_HEALTH[self.wins]
-                        .saturating_add(i as u8 * 8)
-                        .saturating_add(self.heat.saturating_mul(4)),
-                    mana: STAGE_MANA[self.wins]
-                        .saturating_add(i as u8 * 5)
-                        .saturating_add(self.heat.saturating_mul(3)),
-                    gold: 25 + (self.wins / CHAPTER_SIZE) as i32 * 15 + i as i32 * 15,
-                    tree,
-                    hidden: i == 2,
-                    kind,
-                    modifier: if i == 2 {
-                        BountyModifier::EnemyMana
-                    } else {
-                        BountyModifier::None
-                    },
-                    contract: if i == 1 {
-                        Some(Contract::Swift)
-                    } else if i == 2 {
-                        Some(Contract::Unscathed)
-                    } else {
-                        None
-                    },
-                    enemy_perks: enemy_perks(hero, kind),
-                });
-            }
+        self.bounties.push(primary);
+        self.fill_bounties();
+    }
+
+    fn fill_bounties(&mut self) {
+        if self.boss_ahead() {
             return;
         }
+        let count =
+            3 - usize::from(self.shop_spawn.offered) - usize::from(self.event_spawn.offered);
+        for variant in 0..3 {
+            if self.bounties.len() >= count {
+                break;
+            }
+            let candidate = self.normal_bounty(variant);
+            if self
+                .bounties
+                .iter()
+                .all(|bounty| bounty.hero != candidate.hero)
+            {
+                self.bounties.push(candidate);
+            }
+        }
+    }
+
+    fn normal_bounty(&self, variant: usize) -> Bounty {
+        let heroes = [6, 4, 5, 2, 1, 3];
+        let hero = heroes[(self.stage + variant) % heroes.len()];
+        let (tree, modifier, contract) = match variant {
+            0 => (self.firepower_focus(), BountyModifier::None, None),
+            1 => (Tree::Healing, BountyModifier::None, Some(Contract::Swift)),
+            _ => (
+                Tree::Mana,
+                BountyModifier::EnemyMana,
+                Some(Contract::Unscathed),
+            ),
+        };
+        Bounty {
+            hero,
+            health: STAGE_HEALTH[self.stage]
+                .saturating_add(variant as u8 * 8)
+                .saturating_add(self.heat.saturating_mul(4)),
+            mana: STAGE_MANA[self.stage]
+                .saturating_add(variant as u8 * 5)
+                .saturating_add(self.heat.saturating_mul(3)),
+            gold: 25 + (self.stage / CHAPTER_SIZE) as i32 * 15 + variant as i32 * 15,
+            tree,
+            hidden: variant == 2,
+            kind: BountyKind::Normal,
+            modifier,
+            contract,
+            enemy_perks: enemy_perks(hero, BountyKind::Normal),
+        }
+    }
+
+    fn special_bounty(&self, kind: BountyKind) -> Bounty {
+        let chapter = self.stage / CHAPTER_SIZE;
+        let final_boss = self.stage == LAYERS - 1;
         let hero = if final_boss {
             SLINGSHOT_USER
         } else if kind == BountyKind::Elite {
@@ -753,17 +801,17 @@ impl Run {
             )
         } else if kind == BountyKind::Elite {
             (
-                STAGE_HEALTH[self.wins].saturating_add(self.heat.saturating_mul(4)),
-                STAGE_MANA[self.wins]
+                STAGE_HEALTH[self.stage].saturating_add(self.heat.saturating_mul(4)),
+                STAGE_MANA[self.stage]
                     .saturating_add(6)
                     .saturating_add(self.heat.saturating_mul(3)),
             )
         } else {
             (
-                STAGE_HEALTH[self.wins]
+                STAGE_HEALTH[self.stage]
                     .saturating_add(5)
                     .saturating_add(self.heat.saturating_mul(4)),
-                STAGE_MANA[self.wins]
+                STAGE_MANA[self.stage]
                     .saturating_add(10)
                     .saturating_add(self.heat.saturating_mul(3)),
             )
@@ -776,7 +824,7 @@ impl Run {
         } else {
             100 + chapter as i32 * 20
         };
-        self.bounties.push(Bounty {
+        Bounty {
             hero,
             health,
             mana,
@@ -787,26 +835,90 @@ impl Run {
             modifier,
             contract: None,
             enemy_perks: enemy_perks(hero, kind),
-        });
-    }
-    pub fn boss_ahead(&self) -> bool {
-        self.wins < ENCOUNTERS && (self.wins + 1) % CHAPTER_SIZE == 0
-    }
-    pub fn can_open_shop(&self) -> bool {
-        self.phase == Phase::Route && !self.shop_visited && (self.boss_ahead() || !self.room_used)
-    }
-    pub fn open_shop(&mut self) {
-        if !self.can_open_shop() {
-            return;
         }
-        self.shop_visited = true;
-        if !self.boss_ahead() {
-            self.room_used = true;
+    }
+    fn normal_bounty_variant(&self) -> usize {
+        let chapter = self.stage / CHAPTER_SIZE;
+        let floor = self.stage % CHAPTER_SIZE;
+        (chapter * (CHAPTER_SIZE - 2) + floor - usize::from(floor > 2)) % 3
+    }
+
+    fn boss_ahead(&self) -> bool {
+        self.stage < LAYERS && (self.stage + 1) % CHAPTER_SIZE == 0
+    }
+
+    fn refresh_rooms(&mut self) {
+        if self.boss_ahead() {
+            self.shop_spawn.offered = false;
+            self.event_spawn.offered = false;
+        } else {
+            // Domain-separate room rolls from the battle seed and reward stream.
+            let mut state = (self.battle_seed() ^ 0xa076_1d64_78bd_642f).max(1);
+            self.shop_spawn.refresh(&mut state);
+            self.event_spawn.refresh(&mut state);
+        }
+    }
+
+    fn can_visit_room(&self) -> bool {
+        self.phase == Phase::Route && self.stage < LAYERS && !self.boss_ahead()
+    }
+
+    pub fn can_open_shop(&self) -> bool {
+        self.can_visit_room() && self.shop_spawn.offered
+    }
+
+    pub fn can_open_event(&self) -> bool {
+        self.can_visit_room() && self.event_spawn.offered
+    }
+
+    pub fn route_choices(&self) -> [Option<RouteChoice>; 3] {
+        if self.phase != Phase::Route {
+            return [None; 3];
+        }
+        let mut bounties = (0..self.bounties.len()).map(RouteChoice::Bounty);
+        let primary = bounties.next();
+        let left = if self.can_open_shop() {
+            Some(RouteChoice::Shop)
+        } else {
+            bounties.next()
+        };
+        let right = if self.can_open_event() {
+            Some(RouteChoice::Event)
+        } else {
+            bounties.next()
+        };
+        [left, primary, right]
+    }
+
+    pub fn open_shop(&mut self) -> bool {
+        if !self.can_open_shop() {
+            return false;
         }
         self.phase = Phase::Shop;
         self.shop_rerolls = 0;
         self.stock_shop();
+        true
     }
+
+    pub fn leave_shop(&mut self) -> bool {
+        if self.phase != Phase::Shop {
+            return false;
+        }
+        self.finish_room();
+        true
+    }
+
+    fn finish_room(&mut self) {
+        self.shop.clear();
+        self.shop_rerolls = 0;
+        // A legacy save can resume inside a room on a mandatory boss layer.
+        if !self.boss_ahead() {
+            self.stage += 1;
+            self.bounties.clear();
+        }
+        self.next_route();
+    }
+
     pub fn can_reroll_shop(&self) -> bool {
         self.phase == Phase::Shop && self.shop_rerolls == 0 && self.gold >= 10
     }
@@ -834,10 +946,9 @@ impl Run {
         self.shop = stock;
     }
     pub fn open_event(&mut self) -> bool {
-        if self.phase != Phase::Route || self.room_used {
+        if !self.can_open_event() {
             return false;
         }
-        self.room_used = true;
         self.event = Some(match self.roll(3) {
             0 => EventKind::Rest,
             1 => EventKind::Shrine,
@@ -846,58 +957,71 @@ impl Run {
         self.phase = Phase::Event;
         true
     }
-    pub fn event_available(&self, i: usize) -> bool {
-        let Some(kind) = self.event else {
-            return false;
-        };
-        match (kind, i) {
-            (EventKind::Shrine, 0) => self.hp > (self.hp_cap * 15 / 100).max(1),
-            (EventKind::Gamble, 0) => self.gold >= 30,
-            _ => true,
-        }
-    }
-    pub fn event_choice(&mut self, i: usize) -> Option<Option<Perk>> {
-        if self.phase != Phase::Event || i >= 2 {
+    pub fn event_outcome(&self, i: usize) -> Option<(EventOutcome, bool)> {
+        if self.phase != Phase::Event {
             return None;
         }
-        let kind = self.event?;
-        let perk = match (kind, i) {
-            (EventKind::Rest, 0) => {
-                self.hp = (self.hp + (self.hp_cap * 30 / 100).max(1)).min(self.hp_cap);
-                None
-            }
-            (EventKind::Rest, _) => {
-                self.hp_cap += 10;
-                self.hp += 10;
-                None
-            }
+        Some(match (self.event?, i) {
+            (EventKind::Rest, 0) => (
+                EventOutcome::Rest {
+                    hp: (self.hp + (self.hp_cap * 30 / 100).max(1)).min(self.hp_cap),
+                    cap: self.hp_cap,
+                },
+                true,
+            ),
+            (EventKind::Rest, 1) => (
+                EventOutcome::Rest {
+                    hp: self.hp + 10,
+                    cap: self.hp_cap + 10,
+                },
+                true,
+            ),
             (EventKind::Shrine, 0) => {
                 let cost = (self.hp_cap * 15 / 100).max(1);
-                if self.hp <= cost {
-                    return None;
-                }
+                (EventOutcome::Shrine { cost }, self.hp > cost)
+            }
+            (EventKind::Gamble, 0) => (
+                EventOutcome::Gamble {
+                    cost: 30,
+                    chance: 50,
+                },
+                self.gold >= 30,
+            ),
+            (_, 1) => (EventOutcome::Leave, true),
+            _ => return None,
+        })
+    }
+    pub fn event_choice(&mut self, i: usize) -> Option<Option<Perk>> {
+        let (outcome, available) = self.event_outcome(i)?;
+        if !available {
+            return None;
+        }
+        let perk = match outcome {
+            EventOutcome::Rest { hp, cap } => {
+                self.hp = hp;
+                self.hp_cap = cap;
+                None
+            }
+            EventOutcome::Shrine { cost } => {
                 let perk = self.draft(&[Group::Neutral, Group::Healing, Group::Mana], &[], 2)?;
                 self.hp -= cost;
                 Some(perk)
             }
-            (EventKind::Gamble, 0) => {
-                if self.gold < 30 {
-                    return None;
-                }
-                self.gold -= 30;
-                if self.roll(100) < 50 {
+            EventOutcome::Gamble { cost, chance } => {
+                self.gold -= cost;
+                if self.roll(100) < chance {
                     self.draft(&[Group::Neutral, Group::Healing, Group::Mana], &[], 2)
                 } else {
                     None
                 }
             }
-            _ => None,
+            EventOutcome::Leave => None,
         };
         if let Some(perk) = perk {
             self.acquire(perk);
         }
         self.event = None;
-        self.next_route();
+        self.finish_room();
         Some(perk)
     }
     pub fn buy(&mut self, i: usize) -> Option<Perk> {
@@ -913,12 +1037,17 @@ impl Run {
         self.acquire(perk);
         Some(perk)
     }
+    pub fn can_buy_potion(&self, i: usize) -> bool {
+        self.phase == Phase::Shop
+            && self.gold >= SHOP_POTION_PRICE
+            && self.potions.get(i).is_some_and(|&count| count < u8::MAX)
+    }
     pub fn buy_potion(&mut self, i: usize) -> bool {
-        if self.phase != Phase::Shop || i >= 3 || self.gold < 20 || self.potions[i] == u8::MAX {
+        if !self.can_buy_potion(i) {
             return false;
         }
-        self.gold -= 20;
-        self.potions[i] = self.potions[i].saturating_add(1);
+        self.gold -= SHOP_POTION_PRICE;
+        self.potions[i] += 1;
         true
     }
     pub fn win(&mut self, hp: i32, cap: i32, round: u32) {
@@ -928,9 +1057,10 @@ impl Run {
             .filter(|(_, met)| *met)
             .map(|(c, _)| c.gold())
             .unwrap_or(0);
+        self.stage += 1;
         self.wins += 1;
         self.gold += b.gold + contract_bonus + power(&self.perks, Kind::Fortune) * 3;
-        if self.wins % CHAPTER_SIZE == 0 && self.wins < ENCOUNTERS {
+        if self.stage % CHAPTER_SIZE == 0 && self.stage < LAYERS {
             self.gold += (self.gold / 10).min(20);
         }
         let ratio = hp * 100 / cap.max(1);
@@ -948,14 +1078,12 @@ impl Run {
             + power(&self.perks, Kind::Rest) * 12
             + power(&self.perks, Kind::Recovery) * 12)
             .min(cap);
-        if self.wins % CHAPTER_SIZE == 0 && self.wins < ENCOUNTERS {
+        if self.stage % CHAPTER_SIZE == 0 && self.stage < LAYERS {
             self.hp = (self.hp + cap * 25 / 100).min(cap);
         }
         self.bounties.clear();
         self.shop.clear();
-        self.room_used = false;
-        self.shop_visited = false;
-        if self.wins == ENCOUNTERS {
+        if self.stage == LAYERS {
             self.rewards.clear();
             self.phase = Phase::Victory;
             return;
@@ -1070,6 +1198,14 @@ impl Run {
         Construction {
             evolutions: self.evolutions,
             ..Construction::from_perks(self.perks, None, None)
+        }
+    }
+    pub fn preview_construction(&self, perk: Perk) -> Construction {
+        let mut perks = self.perks;
+        equip_perk(&mut perks, perk);
+        Construction {
+            evolutions: self.evolutions,
+            ..Construction::from_perks(perks, None, None)
         }
     }
     pub fn enemy_construction(&self, bounty: Bounty) -> Construction {
@@ -1211,14 +1347,13 @@ fn modifier_code(modifier: BountyModifier) -> u8 {
     match modifier {
         BountyModifier::None => 0,
         BountyModifier::EnemyMana => 1,
-        BountyModifier::NoPotions => 2,
     }
 }
 fn modifier_from(code: u8) -> Option<BountyModifier> {
     Some(match code {
-        0 => BountyModifier::None,
+        // Code 2 was the retired no-potions modifier in older saves.
+        0 | 2 => BountyModifier::None,
         1 => BountyModifier::EnemyMana,
-        2 => BountyModifier::NoPotions,
         _ => return None,
     })
 }
@@ -1350,9 +1485,9 @@ impl Run {
             .unwrap_or_else(|| "-".into());
         let shop: Vec<_> = self.shop.iter().map(|p| perk_code(*p)).collect();
         let mut lines = vec![
-            "v4".into(),
+            "v8".into(),
             format!(
-                "{}|{}|{}|{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}|{}|{}|{}|{}",
                 phase_code(self.phase),
                 self.wins,
                 self.gold,
@@ -1360,7 +1495,8 @@ impl Run {
                 self.hp_cap,
                 self.seed,
                 self.heat,
-                tree_code(self.firepower_focus()) // Retained as the route column for older readers.
+                tree_code(self.firepower_focus()),
+                self.stage
             ),
             perks.join(","),
             format!(
@@ -1380,11 +1516,10 @@ impl Run {
                 self.potions[0], self.potions[1], self.potions[2]
             ),
             format!(
-                "{}|{}|{}|{}",
+                "{}|{}|{}",
                 self.shop_rerolls,
-                u8::from(self.room_used),
                 u8::from(self.auto),
-                u8::from(self.shop_visited)
+                u8::from(self.auto_potions)
             ),
             self.bounties.len().to_string(),
         ];
@@ -1397,16 +1532,24 @@ impl Run {
             shop.join(",")
         });
         lines.push(self.state.to_string());
+        for spawn in [self.shop_spawn, self.event_spawn] {
+            lines.push(format!("{}|{}", spawn.chance, u8::from(spawn.offered)));
+        }
         lines.join("\n")
     }
     pub fn from_save(text: &str) -> Option<Self> {
         let mut lines = text.lines();
         let version = lines.next()?;
-        if !matches!(version, "v1" | "v2" | "v3" | "v4") {
+        if !matches!(
+            version,
+            "v1" | "v2" | "v3" | "v4" | "v5" | "v6" | "v7" | "v8"
+        ) {
             return None;
         }
+        let has_stage = matches!(version, "v6" | "v7" | "v8");
+        let has_room_spawns = matches!(version, "v7" | "v8");
         let head: Vec<_> = lines.next()?.split('|').collect();
-        if head.len() != 8 {
+        if head.len() != if has_stage { 9 } else { 8 } {
             return None;
         }
         let phase = phase_from(head[0].parse().ok()?)?;
@@ -1414,13 +1557,21 @@ impl Run {
             return None;
         }
         let wins = head[1].parse().ok()?;
+        let stage = if has_stage {
+            head[8].parse().ok()?
+        } else {
+            wins
+        };
+        if stage >= LAYERS || wins > stage {
+            return None;
+        }
         let gold = head[2].parse().ok()?;
         let hp = head[3].parse().ok()?;
         let hp_cap = head[4].parse().ok()?;
         let seed = head[5].parse().ok()?;
         let heat = head[6].parse().ok()?;
         let route = tree_from(head[7].parse().ok()?)?;
-        let legacy = version != "v4";
+        let legacy = matches!(version, "v1" | "v2" | "v3");
         let entries = lines.next()?;
         let mut perks = [None; PERK_CAPACITY];
         let mut pending = Vec::new();
@@ -1506,6 +1657,8 @@ impl Run {
         let flags: Vec<_> = lines.next()?.split('|').collect();
         if flags.len()
             != match version {
+                "v6" | "v7" | "v8" => 3,
+                "v5" => 5,
                 "v4" => 4,
                 "v3" => 6,
                 _ => 5,
@@ -1514,6 +1667,9 @@ impl Run {
             return None;
         }
         let bounties_len: usize = lines.next()?.parse().ok()?;
+        if bounties_len > 3 || (matches!(version, "v6" | "v7") && bounties_len > 1) {
+            return None;
+        }
         let mut bounties = Vec::with_capacity(bounties_len);
         for _ in 0..bounties_len {
             bounties.push(parse_bounty(lines.next()?)?);
@@ -1527,14 +1683,29 @@ impl Run {
             return None;
         }
         let state: u64 = lines.next()?.parse().ok()?;
-        // Old saves only stored the shared room flag. Infer a shop visit
-        // when the shop is open or there is still stock.
-        let shop_visited = match version {
-            "v4" => flags[3] == "1",
-            "v3" => flags[5] == "1",
-            _ => phase == Phase::Shop || shop.iter().any(Option::is_some),
+        let (shop_spawn, event_spawn) = if has_room_spawns {
+            let mut read_spawn = || {
+                let (chance, offered) = lines.next()?.split_once('|')?;
+                let chance = chance.parse().ok()?;
+                if !(RoomSpawn::BASE_CHANCE..=100).contains(&chance) {
+                    return None;
+                }
+                let offered = match offered {
+                    "0" => false,
+                    "1" => true,
+                    _ => return None,
+                };
+                Some(RoomSpawn { chance, offered })
+            };
+            (read_spawn()?, read_spawn()?)
+        } else {
+            (RoomSpawn::default(), RoomSpawn::default())
         };
-        let auto_index = if legacy { 4 } else { 2 };
+        let auto_index = match version {
+            "v6" | "v7" | "v8" => 1,
+            "v4" | "v5" => 2,
+            _ => 4,
+        };
 
         let mut run = Self {
             phase,
@@ -1543,23 +1714,29 @@ impl Run {
             evolutions,
             progress,
             contract_result,
+            stage,
             wins,
             gold,
             hp,
             hp_cap,
             potions: [potions[0], potions[1], potions[2]],
             auto: flags[auto_index] == "1",
+            auto_potions: match version {
+                "v6" | "v7" | "v8" => flags[2] == "1",
+                "v5" => flags[4] == "1",
+                _ => true,
+            },
             bounty: None,
             bounties,
-            shop,
+            shop: if phase == Phase::Shop { shop } else { vec![] },
             shop_rerolls: flags[0].parse().ok()?,
             event,
             rating,
             seed,
             heat,
-            room_used: flags[1] == "1",
-            shop_visited,
             state: state.max(1),
+            shop_spawn,
+            event_spawn,
         };
         if legacy {
             for perk in pending {
@@ -1595,18 +1772,33 @@ impl Run {
                 run.progress[evolution.index()] =
                     acquired.min(usize::from(EVOLUTION_REQUIREMENT)) as u8;
             }
-            if phase == Phase::Build {
-                run.next_route();
-            }
+        }
+        if version != "v8" && run.bounties.len() > 1 {
+            let i = run.normal_bounty_variant().min(run.bounties.len() - 1);
+            run.bounties = vec![run.bounties[i]];
         }
         if run.phase == Phase::Reward && run.rewards.iter().any(|offer| {
             matches!(offer, Offer::Evolution(evolution) if !run.evolution_ready(*evolution))
         }) {
-            let won_elite_or_boss = matches!(run.wins % CHAPTER_SIZE, 0 | 3);
+            let won_elite_or_boss = matches!(run.stage % CHAPTER_SIZE, 0 | 3);
             run.rewards = run.draft_rewards(run.firepower_focus(), won_elite_or_boss);
         }
-        if run.phase == Phase::Route && run.bounties.is_empty() {
+        if !has_room_spawns
+            && matches!(run.phase, Phase::Route | Phase::Build)
+            && !run.bounties.is_empty()
+        {
+            run.refresh_rooms();
+        }
+        if (run.phase == Phase::Route && run.bounties.is_empty())
+            || (legacy && phase == Phase::Build)
+        {
             run.next_route();
+        }
+        if version != "v8"
+            && matches!(run.phase, Phase::Route | Phase::Build)
+            && !run.bounties.is_empty()
+        {
+            run.fill_bounties();
         }
         Some(run)
     }
@@ -1780,34 +1972,126 @@ mod tests {
             .lines()
             .map(str::to_owned)
             .collect::<Vec<_>>();
+        lines.truncate(lines.len() - 2);
+        lines[0] = "v6".into();
         lines[1].replace_range(..1, "0"); // The old route selection phase.
-        lines.splice(10..14, ["0".into()]);
+        lines.splice(10..11 + run.bounties.len(), ["0".into()]);
         let resumed = Run::from_save(&lines.join("\n")).unwrap();
         assert_eq!(resumed.phase, Phase::Route);
         assert_eq!(resumed.to_save(), run.to_save());
         assert_eq!(resumed.construction(), Construction::default());
     }
+
+    #[test]
+    fn room_spawn_chances_accumulate_independently_and_reset_on_appearance() {
+        let mut run = Run::new(45, 650);
+        for (stage, event_chance) in [40, 20, 40, 60].into_iter().enumerate() {
+            assert_eq!(run.stage, stage);
+            assert!(!run.can_open_shop());
+            assert_eq!(run.can_open_event(), stage == 1);
+            assert_eq!(run.shop_spawn.chance, 40 + 20 * stage as u8);
+            assert_eq!(run.event_spawn.chance, event_chance);
+
+            run.bounty = Some(run.bounties[0]);
+            run.win(650, 650, 4);
+            assert!(run.skip_reward());
+        }
+        assert!(run.can_open_shop());
+        assert!(run.can_open_event());
+        assert_eq!((run.shop_spawn.chance, run.event_spawn.chance), (20, 20));
+
+        run.bounty = Some(run.bounties[0]);
+        run.win(650, 650, 4);
+        assert!(run.skip_reward());
+        assert!(!run.can_open_shop());
+        assert!(!run.can_open_event());
+        assert_eq!((run.shop_spawn.chance, run.event_spawn.chance), (20, 20));
+    }
+
+    #[test]
+    fn reopening_routes_and_resuming_saves_preserve_room_rolls() {
+        let run = Run::new(71, 650);
+        assert!(run.can_open_shop());
+        assert!(!run.can_open_event());
+
+        let mut inspecting = run.clone();
+        inspecting.phase = Phase::Build;
+        let mut restored = Run::from_save(&inspecting.to_save()).unwrap();
+        assert_eq!(restored, inspecting);
+        restored.next_route();
+        assert_eq!(restored, run);
+        assert!(!restored.open_event());
+        assert_eq!(restored, run);
+
+        let save = run.to_save();
+        let mut old = save.lines().collect::<Vec<_>>();
+        old[0] = "v7";
+        old[10] = "1";
+        old.drain(12..11 + run.bounties.len());
+        assert_eq!(Run::from_save(&old.join("\n")), Some(run.clone()));
+
+        old[0] = "v6";
+        old.truncate(old.len() - 2);
+        assert_eq!(Run::from_save(&old.join("\n")), Some(run));
+    }
+
+    #[test]
+    fn route_slots_fill_around_both_independent_room_rolls() {
+        use RouteChoice::*;
+        for (seed, expected) in [
+            (9, [Bounty(1), Bounty(0), Bounty(2)]),
+            (71, [Shop, Bounty(0), Bounty(1)]),
+            (123, [Bounty(1), Bounty(0), Event]),
+            (6, [Shop, Bounty(0), Event]),
+        ] {
+            let run = Run::new(seed, 650);
+            assert_eq!(run.route_choices(), expected.map(Some));
+            assert_eq!(Run::from_save(&run.to_save()), Some(run));
+        }
+    }
+
+    #[test]
+    fn boss_layers_pause_both_room_chances() {
+        let mut run = Run::new(45, 650);
+        assert_eq!(run.shop_spawn.chance, 40);
+        assert_eq!(run.event_spawn.chance, 40);
+        run.shop_spawn.chance = 100;
+        run.stage = CHAPTER_SIZE - 1;
+        run.bounties.clear();
+        run.next_route();
+        assert!(!run.can_open_shop());
+        assert!(!run.can_open_event());
+        assert_eq!(run.shop_spawn.chance, 100);
+        assert_eq!(run.event_spawn.chance, 40);
+
+        run.bounty = Some(run.bounties[0]);
+        run.win(650, 650, 4);
+        assert!(run.skip_reward());
+        assert!(run.can_open_shop());
+        assert_eq!(run.shop_spawn.chance, 20);
+    }
+
     #[test]
     fn chapter_progression_scales_intel_and_bounty_without_overflow() {
         let mut run = Run::new(9, 650);
 
         let mut chapter_gold = vec![];
-        for stage in 0..ENCOUNTERS {
-            run.wins = stage;
+        for stage in 0..LAYERS {
+            run.stage = stage;
             run.bounties.clear();
             run.next_route();
-            let special = stage == ENCOUNTERS - 1
-                || stage % CHAPTER_SIZE == 2
-                || stage % CHAPTER_SIZE == CHAPTER_SIZE - 1;
-            assert_eq!(run.bounties.len(), if special { 1 } else { 3 });
+            let slots = run.route_choices().into_iter().flatten().count();
+            assert_eq!(slots, if run.boss_ahead() { 1 } else { 3 });
+            let mut heroes = std::collections::HashSet::new();
             for bounty in &run.bounties {
+                assert!(heroes.insert(bounty.hero));
                 assert!(bounty.health > 0);
                 assert!(bounty.mana > 0);
             }
             if stage % CHAPTER_SIZE == 0 {
                 chapter_gold.push(run.bounties[0].gold);
             }
-            if stage == ENCOUNTERS - 1 {
+            if stage == LAYERS - 1 {
                 let boss = run.bounties[0];
                 assert_eq!(boss.hero, SLINGSHOT_USER);
                 assert_eq!(boss.health, FINAL_BOSS_HEALTH_PERCENT);
@@ -1816,7 +2100,7 @@ mod tests {
             }
         }
         assert!(chapter_gold.windows(2).all(|v| v[0] < v[1]));
-        run.wins = ENCOUNTERS;
+        run.stage = LAYERS;
         run.bounties.clear();
         run.phase = Phase::Victory;
         run.next_route();
@@ -1824,16 +2108,25 @@ mod tests {
         assert_eq!(run.phase, Phase::Victory);
     }
     #[test]
-    fn elite_and_boss_stages_are_forced_single_contracts() {
+    fn elite_and_boss_stages_keep_a_special_bounty_in_the_center() {
         let mut run = Run::new(7, 650);
 
         for stage in [2, 5, 8, 11, 14, 17] {
-            run.wins = stage;
+            run.stage = stage;
             run.bounties.clear();
             run.next_route();
-            assert_eq!(run.bounties.len(), 1, "stage {stage}");
+            assert_eq!(run.route_choices()[1], Some(RouteChoice::Bounty(0)));
             let bounty = run.bounties[0];
             assert_ne!(bounty.kind, BountyKind::Normal);
+            if bounty.kind == BountyKind::Boss {
+                assert!(!run.can_open_shop());
+                assert!(!run.can_open_event());
+                assert_eq!(run.bounties.len(), 1);
+            } else {
+                assert!(run.bounties[1..]
+                    .iter()
+                    .all(|alternate| alternate.kind == BountyKind::Normal));
+            }
             assert!(!bounty.hidden);
             assert!(bounty.enemy_perks.iter().flatten().count() >= 2);
             if stage == 17 {
@@ -1870,7 +2163,7 @@ mod tests {
             run.bounty = Some(run.bounties[0]);
             run.win(500, 650, 4);
             assert_eq!(run.rewards[0], Offer::Evolution(evolution));
-            assert!(run.wins < CHAPTER_SIZE);
+            assert!(run.stage < CHAPTER_SIZE);
             let mut skipped = run.clone();
             assert!(skipped.skip_reward());
             assert_eq!(skipped.gold, run.gold + 20);
@@ -1932,7 +2225,7 @@ mod tests {
         let mut run = Run::new(89, 650);
 
         run.phase = Phase::Reward;
-        run.wins = 3;
+        run.stage = 3;
         run.progress = [2, 2];
         run.evolutions = KEY_BLAST;
         run.rewards = vec![Offer::Evolution(Evolution::Solid)];
@@ -1951,7 +2244,7 @@ mod tests {
     fn final_boss_preserves_quantity_and_tiers_without_copying_the_build_or_advancing_rng() {
         let mut run = Run::new(97, 650);
 
-        run.wins = ENCOUNTERS - 1;
+        run.stage = LAYERS - 1;
         run.bounties.clear();
         run.next_route();
         for (i, kind) in Kind::ALL.into_iter().enumerate() {
@@ -1982,10 +2275,10 @@ mod tests {
     fn contracts_pay_only_when_their_objective_is_met() {
         let mut run = Run::new(12, 650);
 
-        run.wins = 0;
+        run.stage = 1;
         run.bounties.clear();
         run.next_route();
-        let swift = run.bounties[1];
+        let swift = run.bounties[0];
         assert_eq!(swift.contract, Some(Contract::Swift));
         run.bounty = Some(swift);
         let gold = run.gold;
@@ -1995,10 +2288,10 @@ mod tests {
 
         let mut run = Run::new(12, 650);
 
-        run.wins = 0;
+        run.stage = 1;
         run.bounties.clear();
         run.next_route();
-        let swift = run.bounties[1];
+        let swift = run.bounties[0];
         run.bounty = Some(swift);
         let gold = run.gold;
         run.win(650, 650, 9);
@@ -2087,20 +2380,50 @@ mod tests {
     fn interlude_run_round_trips_through_the_save_format() {
         let mut run = Run::new(77, 650);
 
-        run.wins = 7;
+        run.stage = 7;
+        run.wins = 5;
         run.gold = 123;
         run.hp = 456;
         run.potions = [2, 1, 0];
+        run.auto_potions = false;
         run.heat = 2;
         run.shop_rerolls = 1;
         run.rating = Some(Rating::A);
         run.contract_result = Some((Contract::Swift, true));
         run.evolutions = KEY_SOLID;
         run.progress = [2, 1];
-        run.open_shop();
+        assert!(run.open_shop());
         assert_eq!(Run::from_save(&run.to_save()), Some(run.clone()));
+        let old = Run::from_save(&legacy_v4(&run).join("\n")).unwrap();
+        assert!(old.auto_potions);
+        assert_eq!(old.stage, run.wins);
         run.phase = Phase::Battle;
         assert!(Run::from_save(&run.to_save()).is_none());
+    }
+
+    fn legacy_v4(run: &Run) -> Vec<String> {
+        let save = run.to_save();
+        let mut lines: Vec<_> = save.lines().map(str::to_owned).collect();
+        lines.truncate(lines.len() - 2);
+        lines[0] = "v4".into();
+        lines[1] = lines[1].rsplit_once('|').unwrap().0.into();
+        lines[9] = format!("{}|1|{}|1", run.shop_rerolls, u8::from(run.auto));
+        lines
+    }
+
+    #[test]
+    fn old_potion_bans_load_as_unmodified_encounters() {
+        let mut run = Run::new(6, 650);
+        run.stage = CHAPTER_SIZE - 1;
+        run.wins = run.stage;
+        run.bounties.clear();
+        run.next_route();
+        run.bounties[0].modifier = BountyModifier::None;
+        let mut lines = legacy_v4(&run);
+        let mut fields: Vec<_> = lines[11].split(',').collect();
+        fields[7] = "2";
+        lines[11] = fields.join(",");
+        assert_eq!(Run::from_save(&lines.join("\n")), Some(run));
     }
 
     #[test]
@@ -2141,23 +2464,35 @@ mod tests {
                 (2, 123, 456, 2)
             );
             assert_eq!(loaded.phase, Phase::Route);
-            assert!(loaded.room_used);
+            assert_eq!(loaded.stage, loaded.wins);
         }
     }
     #[test]
     fn event_room_choices_spend_resources_and_grant_a_t2() {
-        let mut run = Run::new(31, 650);
+        let mut run = Run::new(123, 650);
 
         run.phase = Phase::Route;
-        run.room_used = false;
         assert!(run.open_event());
-        assert!(run.room_used);
+        assert_eq!(run.stage, 0);
+        assert!(!run.open_shop());
         assert_eq!(run.phase, Phase::Event);
 
         run.event = Some(EventKind::Rest);
         run.hp = 500;
+        let before = run.clone();
+        assert_eq!(
+            run.event_outcome(0),
+            Some((EventOutcome::Rest { hp: 650, cap: 650 }, true))
+        );
+        assert_eq!(
+            run.event_outcome(1),
+            Some((EventOutcome::Rest { hp: 510, cap: 660 }, true))
+        );
+        assert_eq!(run, before);
         assert!(run.event_choice(0).is_some());
-        assert!(run.hp > 500);
+        assert_eq!(run.hp, 650);
+        assert_eq!((run.stage, run.wins), (1, 0));
+        assert!(run.rewards.is_empty());
         assert_eq!(run.phase, Phase::Route);
 
         run.phase = Phase::Event;
@@ -2181,7 +2516,7 @@ mod tests {
     fn ratings_heat_and_shop_reroll_follow_run_resources() {
         let mut run = Run::new(41, 650);
 
-        run.wins = 0;
+        run.stage = 0;
         run.bounties.clear();
         run.next_route();
         run.bounty = Some(run.bounties[0]);
@@ -2190,22 +2525,21 @@ mod tests {
 
         let mut base = Run::new(7, 650);
 
-        base.wins = 0;
+        base.stage = 0;
         base.bounties.clear();
         base.next_route();
         let normal = base.bounties[0].health;
         let mut hot = Run::with_heat(7, 650, 3);
 
-        hot.wins = 0;
+        hot.stage = 0;
         hot.bounties.clear();
         hot.next_route();
         assert!(hot.bounties[0].health > normal);
 
-        let mut shop = Run::new(5, 650);
+        let mut shop = Run::new(31, 650);
 
         shop.phase = Phase::Route;
-        shop.room_used = false;
-        shop.open_shop();
+        assert!(shop.open_shop());
         assert_eq!(shop.phase, Phase::Shop);
         let gold = shop.gold;
         assert!(shop.reroll_shop());
@@ -2214,53 +2548,69 @@ mod tests {
         assert_eq!(shop.shop_rerolls, 1);
     }
     #[test]
-    fn boss_shop_is_available_after_event_and_only_once_across_saves() {
-        for wins in [CHAPTER_SIZE - 1, ENCOUNTERS - 1] {
-            let mut run = Run::new(123, 650);
+    fn rooms_spend_the_layer_without_granting_a_battle_win() {
+        let mut run = Run::new(71, 650);
+        let first_bounty = run.bounties[0];
+        let first_seed = run.battle_seed();
+        let potions = run.potions;
+        assert!(run.open_shop());
+        assert!(!run.open_event());
+        let mut run = Run::from_save(&run.to_save()).unwrap();
+        assert!(run.leave_shop());
+        assert!(!run.leave_shop());
+        assert_eq!((run.stage, run.wins), (1, 0));
+        assert_ne!(run.bounties[0], first_bounty);
+        assert_ne!(run.battle_seed(), first_seed);
+        assert!(run.shop.is_empty());
+        assert!(run.open_event());
+        run.event = Some(EventKind::Gamble);
+        assert_eq!(run.event_choice(1), Some(None));
+        assert_eq!((run.stage, run.wins), (2, 0));
+        assert_eq!(run.bounties[0].kind, BountyKind::Elite);
+        assert_eq!(run.potions, potions);
+        assert_eq!(run.gold, 45);
+        assert!(run.rewards.is_empty());
+        assert_eq!(Run::from_save(&run.to_save()), Some(run));
+    }
 
-            run.wins = wins;
+    #[test]
+    fn bosses_cannot_be_skipped_and_legacy_boss_rooms_return_to_the_boss() {
+        for stage in [CHAPTER_SIZE - 1, LAYERS - 1] {
+            let mut run = Run::new(123, 650);
+            run.stage = stage;
+            run.wins = stage;
             run.bounties.clear();
             run.next_route();
-            assert!(run.open_event());
-            assert!(run.event_choice(1).is_some());
+            let boss = run.bounties[0];
+            assert!(!run.open_event());
+            assert!(!run.open_shop());
 
-            let mut restored = Run::from_save(&run.to_save()).unwrap();
-            assert!(restored.can_open_shop());
-            restored.open_shop();
-            let before = restored.potions[0];
-            let gold = restored.gold;
+            run.phase = Phase::Shop;
+            run.stock_shop();
+            let mut restored = Run::from_save(&legacy_v4(&run).join("\n")).unwrap();
             assert!(restored.buy_potion(0));
-            assert_eq!(restored.gold, gold - 20);
-            assert_eq!(restored.potions[0], before + 1);
-            restored.next_route();
-
-            let mut restored = Run::from_save(&restored.to_save()).unwrap();
+            assert!(restored.leave_shop());
+            assert_eq!(restored.stage, stage);
+            assert_eq!(restored.bounties, vec![boss]);
             assert!(!restored.can_open_shop());
-            restored.open_shop();
-            assert_eq!(restored.phase, Phase::Route);
+            assert!(!restored.can_open_event());
+
+            run.phase = Phase::Event;
+            run.event = Some(EventKind::Gamble);
+            let mut restored = Run::from_save(&legacy_v4(&run).join("\n")).unwrap();
+            assert_eq!(restored.event_choice(1), Some(None));
+            assert_eq!(restored.stage, stage);
+            assert_eq!(restored.bounties, vec![boss]);
+            assert!(!restored.can_open_shop());
+            assert!(!restored.can_open_event());
         }
     }
 
     #[test]
-    fn boss_shop_preserves_event_visit() {
-        let mut run = Run::new(123, 650);
+    fn shop_purchase_applies_once_and_spends_gold() {
+        let mut run = Run::new(31, 650);
 
-        run.wins = CHAPTER_SIZE - 1;
-        run.next_route();
-        run.open_shop();
-        run.next_route();
-        assert!(run.open_event());
-        assert!(run.event_choice(1).is_some());
-        run.next_route();
-        assert!(!run.can_open_shop());
-        assert!(!run.open_event());
-    }
-
-    #[test]
-    fn shop_purchase_applies_once_spends_gold_and_respects_room_limit() {
-        let mut run = Run::new(123, 650);
-
-        run.open_shop();
+        assert!(run.open_shop());
         let gold = run.gold;
         let perk = run.buy(0).unwrap();
         assert_eq!(run.gold, gold - SHOP_PERK_PRICE);
@@ -2270,8 +2620,8 @@ mod tests {
         assert_eq!(run.evolution_progress(Evolution::Solid), 1);
         assert_eq!(run.buy(1), None);
         assert_eq!(run.gold, gold - SHOP_PERK_PRICE);
-        run.next_route();
-        assert!(!run.open_event());
+        assert!(run.leave_shop());
+        assert_eq!((run.stage, run.wins), (1, 0));
     }
 
     #[test]

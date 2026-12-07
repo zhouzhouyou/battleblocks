@@ -71,25 +71,7 @@ impl Turn {
     }
     /// The non-zero results, e.g. "伤害 24 · 魔力 +12"; `None` when nothing changed.
     pub fn results_text(&self, zh: bool) -> Option<String> {
-        let parts: Vec<String> = [
-            (self.heal, crate::tr_key(zh, "ui.shared.hp"), true),
-            (
-                self.damage,
-                crate::tr_key(zh, "ui.turns.results_text.damage"),
-                false,
-            ),
-            (self.mana, crate::tr_key(zh, "ui.shared.mp"), true),
-        ]
-        .into_iter()
-        .filter(|&(value, _, _)| value != 0)
-        .map(|(value, name, signed)| match (zh, signed) {
-            (true, true) => format!("{name} {value:+}"),
-            (true, false) => format!("{name} {value}"),
-            (false, true) => format!("{value:+} {name}"),
-            (false, false) => format!("{value} {name}"),
-        })
-        .collect();
-        (!parts.is_empty()).then(|| parts.join(" · "))
+        crate::reward_summary(zh, self.heal, self.damage, self.mana)
     }
 }
 

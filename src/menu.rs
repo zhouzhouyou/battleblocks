@@ -88,8 +88,11 @@ pub fn hero_rect(row: usize) -> Rect {
 pub fn hero_list_rect() -> Rect {
     Rect::new(24., 164., 232., HERO_ROW_STEP * HERO_VISIBLE_ROWS as f32)
 }
+const PROFILE_HP_BAR: Rect = Rect::new(304., 449., 204., 10.);
+const PROFILE_MP_BAR: Rect = Rect::new(304., 550., 204., 10.);
+
 const SKILL_X: f32 = 548.;
-const SKILL_Y: f32 = 126.;
+const SKILL_Y: f32 = 136.;
 const SKILL_W: f32 = 452.;
 const SKILL_MIN_H: f32 = 88.;
 const SKILL_GAP: f32 = 6.;
@@ -140,16 +143,21 @@ pub fn skill_rects(hero: usize, awake: bool, zh: bool) -> Vec<Rect> {
 pub fn start_rect() -> Rect {
     Rect::new(284., 651., 716., 48.)
 }
+pub fn draw_start(zh: bool, key: &'static str, pointer: Vec2) {
+    let r = start_rect();
+    panel(
+        r,
+        if r.contains(pointer) {
+            Color::from_rgba(39, 116, 102, 255)
+        } else {
+            Color::from_rgba(30, 86, 78, 255)
+        },
+    );
+    label_centered(tr_key(zh, key), r.center().x, r.y + 32., 24., WHITE);
+}
 fn panel(rect: Rect, color: Color) {
     draw_rectangle(rect.x, rect.y, rect.w, rect.h, color);
-    outline(
-        rect.x,
-        rect.y,
-        rect.w,
-        rect.h,
-        1.,
-        Color::from_rgba(66, 71, 83, 255),
-    );
+    outline(rect.x, rect.y, rect.w, rect.h, 1., UI_EDGE);
 }
 fn sprite(texture: &Texture2D, asset: &SpriteAsset, area: Rect) {
     sprite_frames(texture, asset, area, get_time(), asset.idle());
@@ -290,8 +298,8 @@ pub fn draw(
     awakened_texture: Option<&Texture2D>,
 ) {
     let mut resource_hint = None;
-    let dim = Color::from_rgba(29, 33, 43, 255);
-    let card = Color::from_rgba(35, 40, 52, 255);
+    let dim = UI_SURFACE;
+    let card = Color::from_rgba(33, 47, 61, 255);
     label(
         tr_key(zh, "ui.menu.draw.step_1_choose_your_hero"),
         24.,
@@ -299,21 +307,8 @@ pub fn draw(
         34.,
         GOLD,
     );
-    label(
-        tr_key(zh, "ui.menu.draw.preview_your_hero_and_skills_befor"),
-        26.,
-        88.,
-        19.,
-        LIGHTGRAY,
-    );
+    label(tr_key(zh, "ui.selection.duel"), 26., 88., 19., LIGHTGRAY);
     ui::draw_group_tabs(false, group, zh, pointer);
-    label(
-        tr_key(zh, "ui.selection.group_hint"),
-        26.,
-        640.,
-        18.,
-        LIGHTGRAY,
-    );
     let roster = group.roster();
     let scroll = ui::clamp_scroll(scroll, roster.len(), HERO_VISIBLE_ROWS);
     let visible_rows = HERO_VISIBLE_ROWS.min(roster.len().saturating_sub(scroll));
@@ -324,13 +319,13 @@ pub fn draw(
         panel(
             r,
             if i == hero || r.contains(pointer) {
-                Color::from_rgba(48, 53, 64, 255)
+                UI_HOVER
             } else {
                 dim
             },
         );
         if i == hero {
-            draw_rectangle(r.x, r.y, 4., r.h, GOLD);
+            outline(r.x, r.y, r.w, r.h, 1., UI_FOCUS);
         }
         crate::graphics::hero_thumbnail(thumbs, i, Rect::new(r.x + 12., r.y + 8., 32., 38.), WHITE);
         label(
@@ -338,16 +333,10 @@ pub fn draw(
             r.x + 67.,
             r.y + 23.,
             fit_size(if zh { h.zh } else { h.en }, 20., r.w - 75.),
-            if i == hero { GOLD } else { WHITE },
+            if i == hero { UI_FOCUS } else { WHITE },
         );
         label(
-            &format!(
-                "{} {}   {} {}",
-                tr_key(zh, "ui.shared.hp"),
-                h.hp,
-                tr_key(zh, "ui.shared.mp"),
-                content::mana_cap(i, false)
-            ),
+            &ui::hero_resources(i, zh),
             r.x + 67.,
             r.y + 44.,
             14.,
@@ -356,30 +345,23 @@ pub fn draw(
     }
     ui::draw_scrollbar(hero_list_rect(), scroll, roster.len(), HERO_VISIBLE_ROWS);
     label(
-        tr_key(zh, "ui.menu.draw.select_hero"),
+        tr_key(zh, "ui.selection.hero_keys"),
         26.,
         662.,
-        18.,
+        15.,
         LIGHTGRAY,
     );
     label(
-        tr_key(zh, "ui.menu.draw.click_a_skill_to_preview"),
+        tr_key(zh, "ui.selection.detail_keys"),
         26.,
         688.,
-        18.,
+        15.,
         LIGHTGRAY,
     );
     let h = &HEROES[hero];
-    panel(Rect::new(284., 112., 244., 518.), card);
+    panel(Rect::new(284., 112., 244., 484.), card);
     let name = if zh { h.zh } else { h.en };
-    label(name, 302., 151., fit_size(name, 34., 208.), GOLD);
-    label(
-        tr_key(zh, "ui.menu.draw.animated_preview"),
-        302.,
-        181.,
-        16.,
-        LIGHTGRAY,
-    );
+    label(name, 302., 151., fit_size(name, 34., 208.), WHITE);
     let detail_page = page != 0;
     let portrait_height = if detail_page { 140. } else { 190. };
     let shadow_y = if detail_page { 333. } else { 383. };
@@ -431,56 +413,75 @@ pub fn draw(
         Some(texture) => sprite(texture, portrait_asset, portrait_area),
     }
     if page == 0 {
-        label(
+        draw_resource_value(
+            PROFILE_HP_BAR,
             tr_key(zh, "ui.menu.draw.max_health"),
-            304.,
-            412.,
-            17.,
-            LIGHTGRAY,
+            h.hp,
+            None,
+            HEALTH_METER,
+            zh,
         );
-        label(&h.hp.to_string(), 304., 439., 28., GREEN);
-        draw_rectangle(304., 449., 204., 9., GREEN);
-        let trigger_x = 304. + 204. * content::AWAKENING_LINES[hero] as f32 / 100.;
-        let cap_x = 304. + 204. * content::AWAKENING_CAPS[hero] as f32 / 100.;
-        crate::draw_diamond(trigger_x, 444., 5., GOLD, true);
-        draw_line(cap_x, 458., cap_x, 463., 1., SKYBLUE);
-        crate::draw_diamond(cap_x, 464., 4., SKYBLUE, false);
-        crate::draw_diamond(309., 480., 4., GOLD, true);
-        crate::draw_diamond(309., 502., 4., SKYBLUE, false);
-        let awakening_line = content::awakening_line(hero).to_string();
-        let awakening_percent = content::AWAKENING_LINES[hero].to_string();
-        let trigger = crate::format_text(
+        draw_resource_track(PROFILE_HP_BAR, 1., 1., HEALTH_METER);
+        let trigger_hp = content::awakening_line(hero);
+        draw_awakening_marker(PROFILE_HP_BAR, trigger_hp as f32 / h.hp as f32);
+        let trigger = format_text(
             zh,
             "hero.hp_awaken_trigger",
-            &[&awakening_line, &awakening_percent],
+            &[
+                &trigger_hp.to_string(),
+                &content::AWAKENING_LINES[hero].to_string(),
+            ],
         );
-        let hp_cap = content::health_cap(hero, true).to_string();
-        let hp_cap_percent = content::AWAKENING_CAPS[hero].to_string();
-        let recovered = crate::format_text(zh, "hero.hp_new_cap", &[&hp_cap, &hp_cap_percent]);
-        label(&trigger, 320., 485., fit_size(&trigger, 15., 190.), GOLD);
+        let recovered = format_text(
+            zh,
+            "hero.hp_new_cap",
+            &[
+                &content::health_cap(hero, true).to_string(),
+                &content::AWAKENING_CAPS[hero].to_string(),
+            ],
+        );
+        label(
+            &trigger,
+            PROFILE_HP_BAR.x,
+            484.,
+            fit_size(&trigger, 15., PROFILE_HP_BAR.w),
+            GOLD,
+        );
         label(
             &recovered,
-            320.,
-            507.,
-            fit_size(&recovered, 15., 190.),
-            SKYBLUE,
-        );
-        label(
-            tr_key(zh, "ui.menu.draw.max_mana"),
-            304.,
-            540.,
-            17.,
+            PROFILE_HP_BAR.x,
+            506.,
+            fit_size(&recovered, 15., PROFILE_HP_BAR.w),
             LIGHTGRAY,
         );
+
         let mana = content::mana_cap(hero, false);
-        label(&mana.to_string(), 304., 566., 28., SKYBLUE);
-        draw_rectangle(304., 578., 204., 9., SKYBLUE);
-        if content::mana_cap(hero, false) < content::mana_cap(hero, true) {
-            let unlocked = 204. * mana as f32 / content::mana_cap(hero, true) as f32;
-            crate::draw_lock(304. + unlocked - 5.5, 574., SKYBLUE);
-            let new_mana = content::mana_cap(hero, true).to_string();
-            let text = crate::format_text(zh, "hero.mana_unlocked", &[&new_mana]);
-            label(&text, 508. - label_width(&text, 14.), 566., 14., LIGHTGRAY);
+        let awake_mana = content::mana_cap(hero, true);
+        let available = mana as f32 / mana.max(awake_mana) as f32;
+        draw_resource_value(
+            PROFILE_MP_BAR,
+            tr_key(zh, "ui.menu.draw.max_mana"),
+            mana,
+            None,
+            MANA_METER,
+            zh,
+        );
+        draw_resource_track(PROFILE_MP_BAR, available, available, MANA_METER);
+        if mana < awake_mana {
+            let boundary = PROFILE_MP_BAR.x + PROFILE_MP_BAR.w * available;
+            draw_lock(
+                (boundary + PROFILE_MP_BAR.right()) / 2. - 5.5,
+                PROFILE_MP_BAR.y - 2.,
+                MANA_METER,
+            );
+            let text = format_text(zh, "hero.mana_unlocks", &[&awake_mana.to_string()]);
+            label(
+                &text,
+                PROFILE_MP_BAR.x,
+                581.,
+                fit_size(&text, 15., PROFILE_MP_BAR.w),
+                LIGHTGRAY,
+            );
         }
     } else if page == 1 {
         label(
@@ -490,7 +491,15 @@ pub fn draw(
             22.,
             GOLD,
         );
-        draw_passive_entries(content::passives(hero, false), zh, false);
+        let passives = content::passives(hero, false);
+        if passives.is_empty() {
+            let text = tr_key(zh, "ui.selection.no_passives");
+            for (i, line) in wrap_label_text(text, 16., 208.).iter().enumerate() {
+                label(line, 304., 403. + i as f32 * 22., 16., LIGHTGRAY);
+            }
+        } else {
+            draw_passive_entries(passives, zh, false);
+        }
     } else if page == 2 {
         label(tr_key(zh, "ui.menu.draw.awakening"), 304., 373., 22., GOLD);
         let changes = content::passives(hero, true)
@@ -525,7 +534,14 @@ pub fn draw(
     if page == 0 {
         let old_mana = content::mana_cap(hero, false);
         let new_mana = content::mana_cap(hero, true);
-        let hint = if Rect::new(304., 438., 204., 35.).contains(pointer) {
+        let hint = if Rect::new(
+            PROFILE_HP_BAR.x,
+            PROFILE_HP_BAR.y - 24.,
+            PROFILE_HP_BAR.w,
+            36.,
+        )
+        .contains(pointer)
+        {
             let line = content::awakening_line(hero).to_string();
             let threshold = content::AWAKENING_LINES[hero].to_string();
             let cap = content::health_cap(hero, true).to_string();
@@ -535,7 +551,14 @@ pub fn draw(
                 "hero.awakening_tooltip",
                 &[&line, &threshold, &cap, &cap_percent],
             ))
-        } else if Rect::new(304., 568., 204., 28.).contains(pointer) {
+        } else if Rect::new(
+            PROFILE_MP_BAR.x,
+            PROFILE_MP_BAR.y - 24.,
+            PROFILE_MP_BAR.w,
+            60.,
+        )
+        .contains(pointer)
+        {
             Some(if old_mana < new_mana {
                 let old = old_mana.to_string();
                 let new = new_mana.to_string();
@@ -552,31 +575,37 @@ pub fn draw(
             resource_hint = Some(text);
         }
     }
-    for (i, text) in [tr_key(zh, "ui.shared.prev"), tr_key(zh, "ui.shared.next")]
-        .iter()
-        .enumerate()
+    for (i, key) in [
+        "ui.selection.detail.stats",
+        "ui.selection.detail.passives",
+        "ui.selection.detail.awaken",
+        "ui.selection.detail.lore",
+    ]
+    .into_iter()
+    .enumerate()
     {
         let r = page_rect(i);
-        panel(r, dim);
-        label(
-            text,
-            r.x + 7.,
-            r.y + 16.,
-            14.,
-            if (i == 0 && page == 0) || (i == 1 && page == CHARACTER_PAGE_COUNT - 1) {
-                GRAY
+        let text = tr_key(zh, key);
+        let selected = i == page;
+        panel(
+            r,
+            if selected || r.contains(pointer) {
+                card
             } else {
-                SKYBLUE
+                dim
             },
         );
+        if selected {
+            outline(r.x, r.y, r.w, r.h, 1., UI_FOCUS);
+        }
+        label_centered(
+            text,
+            r.center().x,
+            r.y + 28.,
+            fit_size(text, 15., r.w - 6.),
+            if selected { UI_FOCUS } else { WHITE },
+        );
     }
-    label(
-        &format!("{} / {}", page + 1, CHARACTER_PAGE_COUNT),
-        388.,
-        623.,
-        14.,
-        WHITE,
-    );
     if page == CHARACTER_PAGE_COUNT - 1 {
         draw_lore(hero, zh);
     } else {
@@ -586,34 +615,39 @@ pub fn draw(
             panel(
                 r,
                 if i == preview.skill {
-                    Color::from_rgba(44, 48, 59, 255)
+                    UI_HOVER
+                } else if r.contains(pointer) {
+                    card
                 } else {
                     dim
                 },
             );
             if i == preview.skill {
-                outline(r.x, r.y, r.w, r.h, 2., GOLD);
+                outline(r.x, r.y, r.w, r.h, 2., UI_FOCUS);
             }
             icons::draw(*skill, r.x + 12., r.y + 8., 28.);
-            let details = format!(
-                "{} {} · {} {}",
-                content::skill_cost(hero, page == 2, *skill),
-                tr_key(zh, "ui.shared.mp"),
-                tr_key(zh, "ui.shared.cd"),
-                skill.cooldown()
-            );
-            let details_size = fit_size(&details, 18., r.w * 0.46);
-            let details_width = label_width(&details, details_size);
-            let details_x = r.x + r.w - 14. - details_width;
-            let title = format!("{}  {}", i + 1, skill.name(zh));
+            let mana = cost_text(zh, content::skill_cost(hero, page == 2, *skill), 0);
+            let mut right = r.right() - 14.;
+            if skill.cooldown() > 0 {
+                let cd = format_text(
+                    zh,
+                    "ui.skills.card.base_cooldown",
+                    &[&skill.cooldown().to_string()],
+                );
+                right -= label_width(&cd, 15.);
+                label(&cd, right, r.y + 27., 15., UI_SECONDARY);
+                right -= 16.;
+            }
+            let mana_x = right - label_width(&mana, 16.);
+            let title = skill.name(zh);
             label(
-                &title,
+                title,
                 r.x + 50.,
                 r.y + 28.,
-                fit_size(&title, 21., (details_x - (r.x + 58.)).max(1.)),
+                fit_size(title, 22., mana_x - r.x - 62.),
                 WHITE,
             );
-            label(&details, details_x, r.y + 27., details_size, SKYBLUE);
+            label(&mana, mana_x, r.y + 27., 16., MANA_METER);
             let description = skill_description_lines(*skill, page == 2, zh);
             for (line, text) in description.iter().take(skill_max_lines(r)).enumerate() {
                 label(
@@ -628,14 +662,14 @@ pub fn draw(
         label(
             tr_key(zh, "ui.menu.draw.skills_click_to_preview"),
             550.,
-            112.,
+            122.,
             18.,
             LIGHTGRAY,
         );
         let skill = visible_skills[preview.skill.min(visible_skills.len() - 1)];
         let phase = ((get_time() - preview.since) % 3.0) / 3.;
         let after = phase > 0.45;
-        panel(Rect::new(548., 422., 452., 208.), dim);
+        panel(Rect::new(548., 422., 452., 218.), dim);
         if preview.affects_tiles {
             let clear = matches!(
                 skill,
@@ -712,11 +746,9 @@ pub fn draw(
         let hint = if !preview.affects_tiles {
             match preview.status {
                 // A form change names the new form; other casts name their status.
-                Some(status) if preview.dark != preview.base_dark => format!(
-                    "{}：{}",
-                    tr_key(zh, "ui.menu.draw.character_form"),
-                    status.name(zh)
-                ),
+                Some(status) if preview.dark != preview.base_dark => {
+                    format_text(zh, "ui.menu.draw.character_form", &[status.name(zh)])
+                }
                 Some(status) => status.name(zh).to_string(),
                 None => tr_key(zh, "ui.menu.draw.cast_animation").to_string(),
             }
@@ -727,22 +759,7 @@ pub fn draw(
             label(line, 766., 559. + i as f32 * 19., 16., LIGHTGRAY);
         }
     }
-    let r = start_rect();
-    panel(
-        r,
-        if r.contains(pointer) {
-            Color::from_rgba(69, 91, 57, 255)
-        } else {
-            Color::from_rgba(51, 70, 45, 255)
-        },
-    );
-    label_centered(
-        tr_key(zh, "ui.menu.draw.next_choose_opponent"),
-        r.x + r.w / 2.,
-        682.,
-        25.,
-        WHITE,
-    );
+    draw_start(zh, "ui.menu.draw.next_choose_opponent", pointer);
     if let Some(text) = resource_hint {
         let lines = text
             .lines()
@@ -763,19 +780,12 @@ fn draw_lore(hero: usize, zh: bool) {
     let Some(lore) = content::role_lore(hero) else {
         return;
     };
-    let card = Color::from_rgba(35, 40, 52, 255);
-    panel(Rect::new(548., 112., 452., 518.), card);
-    label(
-        tr_key(zh, "ui.menu.draw.lore_file"),
-        566.,
-        138.,
-        16.,
-        LIGHTGRAY,
-    );
+    let card = Color::from_rgba(33, 47, 61, 255);
+    panel(Rect::new(548., 112., 452., 528.), card);
     label(
         lore.title(zh),
         566.,
-        172.,
+        156.,
         fit_size(lore.title(zh), 27., 416.),
         GOLD,
     );
@@ -806,15 +816,14 @@ fn draw_lore(hero: usize, zh: bool) {
         let x = if column == 0 { 566. } else { 786. };
         let mut line_y = 338.;
         for text in chunk {
-            let quoted = format!("“{text}”");
-            for part in wrap_preview_text(&quoted, 15.4) {
+            for part in wrap_label_text(text, 14., 196.) {
                 if line_y > 612. {
                     break;
                 }
-                label(&part, x, line_y, 13., LIGHTGRAY);
-                line_y += 16.;
+                label(&part, x, line_y, 14., LIGHTGRAY);
+                line_y += 18.;
             }
-            line_y += 3.;
+            line_y += 6.;
         }
     }
 }
@@ -837,7 +846,8 @@ fn draw_passive_entries(items: &[content::Passive], zh: bool, changes: bool) {
             } else {
                 tr_key(zh, "ui.menu.draw_passive_entries.new")
             };
-            label(kind, 477., y + 16., 12., SKYBLUE);
+            let size = fit_size(kind, 12., 62.);
+            label(kind, 512. - label_width(kind, size), y + 16., size, SKYBLUE);
         }
         for (line, text) in lines.iter().enumerate() {
             label(
@@ -853,5 +863,5 @@ fn draw_passive_entries(items: &[content::Passive], zh: bool, changes: bool) {
     }
 }
 pub fn page_rect(i: usize) -> Rect {
-    Rect::new(if i == 0 { 302. } else { 436. }, 607., 76., 22.)
+    Rect::new(284. + i as f32 * 62., 596., 58., 44.)
 }

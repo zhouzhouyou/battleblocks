@@ -114,9 +114,8 @@ impl Session {
         }
     }
 
-    /// Inject one normal player command chosen by the same strategy used by the enemy AI.
-    pub(super) fn headless_auto_command(&mut self, frame: &mut Frame) {
-        if self.enemy_turn
+    pub(super) fn auto_command_ready(&self) -> bool {
+        !(self.enemy_turn
             || self.paused
             || self.hp == 0
             || self.enemy == 0
@@ -125,8 +124,12 @@ impl Session {
             || !self.new_role_states[0].turn_start_done
             || self.presentation.busy()
             || self.console.open
-            || self.interface.panel.is_some()
-        {
+            || self.interface.panel.is_some())
+    }
+
+    /// Inject one normal player command chosen by the same strategy used by the enemy AI.
+    pub(super) fn headless_auto_command(&mut self, frame: &mut Frame) {
+        if !self.auto_command_ready() {
             return;
         }
         self.targeting = None;
