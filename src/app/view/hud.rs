@@ -214,7 +214,7 @@ impl Session {
                 let target = if show_awake {
                     [80, 60, 40]
                         .iter()
-                        .filter(|&&v| health * 100 <= content::health_cap(id, true) * v)
+                        .filter(|&&v| health * 100 <= health_cap * v)
                         .count() as f32
                 } else {
                     0.

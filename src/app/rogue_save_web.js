@@ -30,8 +30,9 @@ miniquad_add_plugin({
                     const bytes = new Uint8Array(wasm_memory.buffer, ptr, len);
                     window.localStorage.setItem(keys[key], decoder.decode(bytes));
                 }
+                return 1;
             } catch {
-                // A browser can block storage or run out of quota.
+                return 0;
             }
         };
     },

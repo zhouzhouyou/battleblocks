@@ -538,6 +538,10 @@ rogue.shop.potions	Battle potions	战斗药水
 debug.help.win	Battle\twin ends the active battle in your favor	战斗\twin 直接赢得当前战斗
 debug.help.command_history	Commands\tUp and Down browse command history	命令\t↑ / ↓ 浏览历史命令
 debug.win.live_battle	win requires an active battle.	win 只能在进行中的战斗里使用。
+debug.status.side	{0} ({1}) HP {2}/{3} · MP {4}/{5}	{0}（{1}）生命 {2}/{3} · 魔力 {4}/{5}
+debug.status	Player {0} · Enemy {1} · Turn {2} · Pending tiles {3} · Boost {4} · Triple swap {5} · AI {6} · Paused {7}	我方 {0} · 敌方 {1} · 行动方 {2} · 待结算 {3} 格 · 增幅 {4} · 三线 {5} · AI {6} · 暂停 {7}
+debug.status.yes	Yes	是
+debug.status.no	No	否
 rogue.build.inspect	View build	查看构筑
 rogue.back	Back to route	返回路线
 rogue.evolution.solid	Shattershot	裂震实弹
@@ -549,6 +553,8 @@ rogue.upgrade.acquired	Acquired · {0}	已获得 · {0}
 rogue.exit.title	Leave the Bounty Trail?	离开悬赏之路？
 rogue.exit.saved	Your progress is saved. Choose Continue from hero selection to pick up this run.	当前进度会保存。回到选角后，可点「继续」回到这局。
 rogue.exit.battle	This fight will restart from the last bounty checkpoint when you continue.	本场战斗进度会丢失。继续挑战时，将从开战前的悬赏记录恢复。
+rogue.exit.unsaved	Storage is unavailable. You can continue this run as long as the game stays open.	无法写入存档。游戏保持打开时，仍可继续本局。
+rogue.exit.battle_unsaved	This fight will restart when you continue. Storage is unavailable, so keep the game open to resume this run.	继续时会重开本场战斗。无法写入存档，游戏保持打开时仍可继续本局。
 rogue.exit.finished	Return to hero selection to choose what to play next.	回到选角后，可以选择下一局的玩法。
 rogue.exit.stay	Stay here	留在这里
 rogue.build.title	Your build	当前构筑
@@ -596,6 +602,7 @@ rogue.event.action.cap	Raise your HP cap	提高生命上限
 rogue.event.action.shrine	Make an offering	献祭生命
 rogue.event.action.gamble	Place a bet	下注
 rogue.event.action.leave	Leave	离开
+rogue.event.no_upgrades	All eligible upgrades are already at their highest tier.	该事件可提供的强化都已达到最高阶。
 rogue.event.preview.hp	HP {0}/{1} → {2}/{3}	生命 {0}/{1} → {2}/{3}
 rogue.event.preview.shrine	−{0} HP · Gain a T2 upgrade	生命 −{0} · 获得 T2 强化
 rogue.event.preview.gamble	−{0} gold · {1}% chance of a T2 upgrade	金币 −{0} · {1}% 概率获得 T2 强化

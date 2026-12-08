@@ -946,7 +946,9 @@ impl Session {
         self.start_roguelike_seed(rng::gen_range(1, u64::MAX));
     }
     pub(super) fn start_roguelike_seed(&mut self, seed: u64) {
-        self.clear_rogue_save();
+        self.saved_rogue = None;
+        self.rogue_save_text = None;
+        self.rogue_save_failed = false;
         self.hero_id = content::SLINGSHOT_USER;
         self.rogue_upgrade = None;
         self.rogue_dialog = None;
@@ -960,6 +962,10 @@ impl Session {
         self.interface.panel = None;
         self.interface.opponent_step = false;
         self.paused = false;
+        if let Some(audio) = &self.audio {
+            audio.playing(false);
+        }
+        self.save_rogue_if_needed();
     }
     pub(super) fn continue_roguelike(&mut self) {
         let saved = self
@@ -992,26 +998,27 @@ impl Session {
             return;
         }
         if matches!(phase, Phase::Victory | Phase::Defeat) {
-            self.clear_rogue_save();
             return;
         }
         let text = self.rogue.as_ref().unwrap().to_save();
         if self.rogue_save_text.as_deref() == Some(text.as_str()) {
             return;
         }
-        super::rogue_save::write(&text);
+        self.rogue_save_failed = !super::rogue_save::write(&text);
         self.rogue_save_text = Some(text);
         self.saved_rogue = self.rogue.clone();
     }
     fn clear_rogue_save(&mut self) {
         self.saved_rogue = None;
         self.rogue_save_text = None;
+        self.rogue_save_failed = false;
         if self.rendering {
             super::rogue_save::clear();
         }
     }
     fn rogue_start_battle(&mut self, index: usize) {
         self.rogue_upgrade = None;
+        let before = self.snapshot();
         let (bounty, build, enemy_build, hp, seed) = {
             let run = self.rogue.as_mut().unwrap();
             if run.phase != Phase::Route {
@@ -1043,6 +1050,12 @@ impl Session {
         self.mp = player_start.min(content::mana_cap_in(self.hero_id, self.rules(false)));
         self.enemy_mp = enemy_mp;
         self.note = "rogue.battle_note";
+        self.console.event(
+            "battle_start",
+            "Selected hero and opponent",
+            &before,
+            &self.snapshot(),
+        );
     }
     fn rogue_potion_block(&self, i: usize) -> Option<&'static str> {
         let Some(run) = self.rogue.as_ref().filter(|r| r.phase == Phase::Battle) else {
@@ -1198,10 +1211,15 @@ impl Session {
         };
         let (title, message, cancel, confirm) = match dialog.action {
             DialogAction::Leave => {
-                let message = match self.rogue.as_ref().map(|run| run.phase) {
-                    Some(Phase::Battle) => "rogue.exit.battle",
-                    Some(Phase::Victory | Phase::Defeat) => "rogue.exit.finished",
-                    _ => "rogue.exit.saved",
+                let message = match (
+                    self.rogue.as_ref().map(|run| run.phase),
+                    self.rogue_save_failed,
+                ) {
+                    (Some(Phase::Victory | Phase::Defeat), _) => "rogue.exit.finished",
+                    (Some(Phase::Battle), true) => "rogue.exit.battle_unsaved",
+                    (_, true) => "rogue.exit.unsaved",
+                    (Some(Phase::Battle), false) => "rogue.exit.battle",
+                    (_, false) => "rogue.exit.saved",
                 };
                 ("rogue.exit.title", message, "rogue.exit.stay", "build.exit")
             }
@@ -1305,6 +1323,15 @@ impl Session {
                     if self.rendering {
                         super::rogue_save::write_heat(self.rogue_heat);
                     }
+                }
+                if matches!(
+                    self.rogue.as_ref().unwrap().phase,
+                    Phase::Victory | Phase::Defeat
+                ) {
+                    self.clear_rogue_save();
+                }
+                if let Some(audio) = &self.audio {
+                    audio.playing(false);
                 }
                 self.console.reset_history();
                 frame.block_input = true;
@@ -1828,6 +1855,15 @@ impl Session {
                 return;
             }
         };
+        let detail = if matches!(
+            outcome,
+            EventOutcome::Shrine { .. } | EventOutcome::Gamble { .. }
+        ) && !run.event_perks_available()
+        {
+            tr_key(self.zh, "rogue.event.no_upgrades")
+        } else {
+            &detail
+        };
         surface(r, BRASS, enabled && r.contains(pointer), false);
         badge.draw(vec2(r.x + 43., r.y + 68.), 4., enabled);
         let title = tr_key(self.zh, key);
@@ -1841,10 +1877,10 @@ impl Session {
             if enabled { WHITE } else { MUTED },
         );
         label(
-            &detail,
+            detail,
             x,
             r.y + 91.,
-            fit_size(&detail, 18., width),
+            fit_size(detail, 18., width),
             if enabled { GOLD } else { MUTED },
         );
     }
@@ -3112,6 +3148,57 @@ mod tests {
         assert_eq!(run.phase, Phase::Reward);
         assert_eq!(run.wins, 1);
         assert!(!run.rewards.is_empty());
+    }
+
+    #[test]
+    fn rest_health_bonus_survives_saving_and_is_used_by_battle_and_debug_caps() {
+        use content::roguelike::EventKind;
+        let mut s = Session::new_simulation();
+        s.prepare_headless_batch();
+        s.start_roguelike_seed(71);
+        let run = s.rogue.as_mut().unwrap();
+        let original_cap = run.hp_cap;
+        run.phase = Phase::Event;
+        run.event = Some(EventKind::Rest);
+        assert!(run.event_choice(1).is_some());
+        let mut previous_save: Vec<_> = run.to_save().lines().map(str::to_owned).collect();
+        previous_save[0] = "v8".into();
+        previous_save[3] = "0|0|0".into();
+        let legacy = Run::from_save(&previous_save.join("\n")).unwrap();
+        assert_eq!(legacy.construction().health, 0);
+
+        s.rogue = Run::from_save(&run.to_save());
+        s.rogue_start_battle(0);
+        assert_eq!(s.hp, original_cap + 10);
+        for (side, side_name, hero) in [(false, "player", s.hero_id), (true, "enemy", s.enemy_id)] {
+            let rules = s.rules(side);
+            let health_cap = content::health_cap_in(hero, rules);
+            let mana_cap = content::mana_cap_in(hero, rules);
+            for command in [
+                format!("hp {side_name} 9999"),
+                format!("mp {side_name} 9999"),
+            ] {
+                s.queue_headless_command(command);
+                s.headless_step_command();
+            }
+            let (hp, mp) = if side {
+                (s.enemy, s.enemy_mp)
+            } else {
+                (s.hp, s.mp)
+            };
+            assert_eq!((hp, mp), (health_cap, mana_cap));
+        }
+        assert_eq!(
+            s.rogue
+                .as_ref()
+                .unwrap()
+                .preview_construction(Perk {
+                    kind: Kind::Vitality,
+                    tier: 1
+                })
+                .health,
+            10 + 25
+        );
     }
 
     #[test]

@@ -22,6 +22,7 @@ pub(crate) struct Session {
     rogue: Option<content::roguelike::Run>,
     saved_rogue: Option<content::roguelike::Run>,
     rogue_save_text: Option<String>,
+    rogue_save_failed: bool,
     rogue_heat: u8,
     rogue_upgrade: Option<roguelike::UpgradeReveal>,
     rogue_dialog: Option<roguelike::RogueDialog>,
@@ -346,6 +347,7 @@ impl Session {
             rogue: None,
             saved_rogue: None,
             rogue_save_text: None,
+            rogue_save_failed: false,
             rogue_upgrade: None,
             rogue_dialog: None,
             rogue_build_tab: 0,
@@ -588,6 +590,7 @@ impl Session {
                     )
                 })
                 .cloned()
+                .or_else(|| self.saved_rogue.take())
                 .or_else(|| {
                     rogue_save::read().and_then(|text| content::roguelike::Run::from_save(&text))
                 });

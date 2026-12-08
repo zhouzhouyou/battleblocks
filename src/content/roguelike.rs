@@ -48,6 +48,8 @@ pub const SHOP_PERK_PRICE: i32 = 35;
 pub const SHOP_POTION_PRICE: i32 = 20;
 pub const HEAL_POTION_AMOUNT: i32 = 150;
 pub const MANA_POTION_AMOUNT: i32 = 60;
+const REST_HEALTH_BONUS: i32 = 10;
+const EVENT_REWARD_GROUPS: [Group; 3] = [Group::Neutral, Group::Healing, Group::Mana];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tree {
     Solid,
@@ -526,6 +528,7 @@ pub struct Run {
     pub gold: i32,
     pub hp: i32,
     pub hp_cap: i32,
+    rest_health_bonus: i32,
     pub potions: [u8; 3],
     pub auto: bool,
     pub auto_potions: bool,
@@ -559,6 +562,7 @@ impl Run {
             gold: 45,
             hp,
             hp_cap: hp,
+            rest_health_bonus: 0,
             potions: [2, 1, 1],
             auto: false,
             auto_potions: true,
@@ -971,25 +975,33 @@ impl Run {
             ),
             (EventKind::Rest, 1) => (
                 EventOutcome::Rest {
-                    hp: self.hp + 10,
-                    cap: self.hp_cap + 10,
+                    hp: self.hp + REST_HEALTH_BONUS,
+                    cap: self.hp_cap + REST_HEALTH_BONUS,
                 },
                 true,
             ),
             (EventKind::Shrine, 0) => {
                 let cost = (self.hp_cap * 15 / 100).max(1);
-                (EventOutcome::Shrine { cost }, self.hp > cost)
+                (
+                    EventOutcome::Shrine { cost },
+                    self.hp > cost && self.event_perks_available(),
+                )
             }
             (EventKind::Gamble, 0) => (
                 EventOutcome::Gamble {
                     cost: 30,
                     chance: 50,
                 },
-                self.gold >= 30,
+                self.gold >= 30 && self.event_perks_available(),
             ),
             (_, 1) => (EventOutcome::Leave, true),
             _ => return None,
         })
+    }
+    pub fn event_perks_available(&self) -> bool {
+        Kind::ALL
+            .iter()
+            .any(|&kind| EVENT_REWARD_GROUPS.contains(&kind.group()) && self.rank(kind) < 2)
     }
     pub fn event_choice(&mut self, i: usize) -> Option<Option<Perk>> {
         let (outcome, available) = self.event_outcome(i)?;
@@ -998,19 +1010,20 @@ impl Run {
         }
         let perk = match outcome {
             EventOutcome::Rest { hp, cap } => {
+                self.rest_health_bonus += cap - self.hp_cap;
                 self.hp = hp;
                 self.hp_cap = cap;
                 None
             }
             EventOutcome::Shrine { cost } => {
-                let perk = self.draft(&[Group::Neutral, Group::Healing, Group::Mana], &[], 2)?;
+                let perk = self.draft(&EVENT_REWARD_GROUPS, &[], 2)?;
                 self.hp -= cost;
                 Some(perk)
             }
             EventOutcome::Gamble { cost, chance } => {
                 self.gold -= cost;
                 if self.roll(100) < chance {
-                    self.draft(&[Group::Neutral, Group::Healing, Group::Mana], &[], 2)
+                    self.draft(&EVENT_REWARD_GROUPS, &[], 2)
                 } else {
                     None
                 }
@@ -1195,18 +1208,18 @@ impl Run {
         true
     }
     pub fn construction(&self) -> Construction {
-        Construction {
-            evolutions: self.evolutions,
-            ..Construction::from_perks(self.perks, None, None)
-        }
+        self.player_construction(self.perks)
     }
     pub fn preview_construction(&self, perk: Perk) -> Construction {
         let mut perks = self.perks;
         equip_perk(&mut perks, perk);
-        Construction {
-            evolutions: self.evolutions,
-            ..Construction::from_perks(perks, None, None)
-        }
+        self.player_construction(perks)
+    }
+    fn player_construction(&self, perks: [Option<Perk>; PERK_CAPACITY]) -> Construction {
+        let mut build = Construction::from_perks(perks, None, None);
+        build.evolutions = self.evolutions;
+        build.health += self.rest_health_bonus;
+        build
     }
     pub fn enemy_construction(&self, bounty: Bounty) -> Construction {
         let mut perks = [None; PERK_CAPACITY];
@@ -1437,8 +1450,10 @@ fn parse_bounty(text: &str) -> Option<Bounty> {
     if fields.len() != 12 {
         return None;
     }
+    let hero = fields[0].parse::<usize>().ok()?;
+    HEROES.get(hero)?;
     Some(Bounty {
-        hero: fields[0].parse().ok()?,
+        hero,
         health: fields[1].parse().ok()?,
         mana: fields[2].parse().ok()?,
         gold: fields[3].parse().ok()?,
@@ -1485,7 +1500,7 @@ impl Run {
             .unwrap_or_else(|| "-".into());
         let shop: Vec<_> = self.shop.iter().map(|p| perk_code(*p)).collect();
         let mut lines = vec![
-            "v8".into(),
+            "v9".into(),
             format!(
                 "{}|{}|{}|{}|{}|{}|{}|{}|{}",
                 phase_code(self.phase),
@@ -1500,8 +1515,8 @@ impl Run {
             ),
             perks.join(","),
             format!(
-                "{}|{}|{}",
-                self.evolutions, self.progress[0], self.progress[1]
+                "{}|{}|{}|{}",
+                self.evolutions, self.progress[0], self.progress[1], self.rest_health_bonus
             ),
             rewards.join(","),
             contract,
@@ -1542,12 +1557,13 @@ impl Run {
         let version = lines.next()?;
         if !matches!(
             version,
-            "v1" | "v2" | "v3" | "v4" | "v5" | "v6" | "v7" | "v8"
+            "v1" | "v2" | "v3" | "v4" | "v5" | "v6" | "v7" | "v8" | "v9"
         ) {
             return None;
         }
-        let has_stage = matches!(version, "v6" | "v7" | "v8");
-        let has_room_spawns = matches!(version, "v7" | "v8");
+        let has_stage = matches!(version, "v6" | "v7" | "v8" | "v9");
+        let has_room_spawns = matches!(version, "v7" | "v8" | "v9");
+        let has_route_choices = matches!(version, "v8" | "v9");
         let head: Vec<_> = lines.next()?.split('|').collect();
         if head.len() != if has_stage { 9 } else { 8 } {
             return None;
@@ -1568,6 +1584,9 @@ impl Run {
         let gold = head[2].parse().ok()?;
         let hp = head[3].parse().ok()?;
         let hp_cap = head[4].parse().ok()?;
+        if hp <= 0 || hp > hp_cap {
+            return None;
+        }
         let seed = head[5].parse().ok()?;
         let heat = head[6].parse().ok()?;
         let route = tree_from(head[7].parse().ok()?)?;
@@ -1577,6 +1596,7 @@ impl Run {
         let mut pending = Vec::new();
         let mut evolutions = 0;
         let mut progress = [0; 2];
+        let mut rest_health_bonus = 0;
         if legacy {
             let board = entries
                 .split(',')
@@ -1617,6 +1637,12 @@ impl Run {
                 let value: u8 = stats.next()?.parse().ok()?;
                 *points = value.min(EVOLUTION_REQUIREMENT);
             }
+            if version == "v9" {
+                rest_health_bonus = stats.next()?.parse().ok()?;
+                if !(0..=LAYERS as i32 * REST_HEALTH_BONUS).contains(&rest_health_bonus) {
+                    return None;
+                }
+            }
         }
         let rewards = lines
             .next()?
@@ -1646,6 +1672,9 @@ impl Run {
             "-" => None,
             value => Some(event_from(value.parse().ok()?)?),
         };
+        if phase == Phase::Event && event.is_none() {
+            return None;
+        }
         let potions: Vec<u8> = lines
             .next()?
             .split(',')
@@ -1657,7 +1686,7 @@ impl Run {
         let flags: Vec<_> = lines.next()?.split('|').collect();
         if flags.len()
             != match version {
-                "v6" | "v7" | "v8" => 3,
+                "v6" | "v7" | "v8" | "v9" => 3,
                 "v5" => 5,
                 "v4" => 4,
                 "v3" => 6,
@@ -1702,7 +1731,7 @@ impl Run {
             (RoomSpawn::default(), RoomSpawn::default())
         };
         let auto_index = match version {
-            "v6" | "v7" | "v8" => 1,
+            "v6" | "v7" | "v8" | "v9" => 1,
             "v4" | "v5" => 2,
             _ => 4,
         };
@@ -1719,10 +1748,11 @@ impl Run {
             gold,
             hp,
             hp_cap,
+            rest_health_bonus,
             potions: [potions[0], potions[1], potions[2]],
             auto: flags[auto_index] == "1",
             auto_potions: match version {
-                "v6" | "v7" | "v8" => flags[2] == "1",
+                "v6" | "v7" | "v8" | "v9" => flags[2] == "1",
                 "v5" => flags[4] == "1",
                 _ => true,
             },
@@ -1773,7 +1803,7 @@ impl Run {
                     acquired.min(usize::from(EVOLUTION_REQUIREMENT)) as u8;
             }
         }
-        if version != "v8" && run.bounties.len() > 1 {
+        if !has_route_choices && run.bounties.len() > 1 {
             let i = run.normal_bounty_variant().min(run.bounties.len() - 1);
             run.bounties = vec![run.bounties[i]];
         }
@@ -1794,7 +1824,7 @@ impl Run {
         {
             run.next_route();
         }
-        if version != "v8"
+        if !has_route_choices
             && matches!(run.phase, Phase::Route | Phase::Build)
             && !run.bounties.is_empty()
         {
@@ -2511,6 +2541,37 @@ mod tests {
         assert!(run.event_choice(0).is_some());
         assert_eq!(run.gold, 70);
         assert_eq!(run.phase, Phase::Route);
+    }
+    #[test]
+    fn saves_with_an_unknown_bounty_hero_or_missing_event_are_rejected() {
+        let run = Run::new(71, 650);
+        let mut saved: Vec<_> = run.to_save().lines().map(str::to_owned).collect();
+        let (_, rest) = saved[11].split_once(',').unwrap();
+        saved[11] = format!("{},{rest}", HEROES.len());
+        assert!(Run::from_save(&saved.join("\n")).is_none());
+
+        let mut event_run = run;
+        event_run.phase = Phase::Event;
+        event_run.event = None;
+        assert!(Run::from_save(&event_run.to_save()).is_none());
+    }
+    #[test]
+    fn events_cannot_charge_when_their_upgrade_pool_is_exhausted() {
+        let mut run = Run::new(71, 650);
+        for kind in Kind::ALL {
+            if EVENT_REWARD_GROUPS.contains(&kind.group()) {
+                run.equip(Perk { kind, tier: 2 });
+            }
+        }
+        for event in [EventKind::Shrine, EventKind::Gamble] {
+            run.phase = Phase::Event;
+            run.event = Some(event);
+            let before = run.clone();
+            assert!(run.event_outcome(0).is_some_and(|(_, enabled)| !enabled));
+            assert_eq!(run.event_choice(0), None);
+            assert_eq!(run, before);
+            assert!(run.event_choice(1).is_some());
+        }
     }
     #[test]
     fn ratings_heat_and_shop_reroll_follow_run_resources() {
