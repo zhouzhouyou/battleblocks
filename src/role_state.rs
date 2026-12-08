@@ -7,6 +7,7 @@ use crate::content::{self, Skill, StatusDuration, StatusId, StatusSet};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoleState {
+    pub construction: content::Construction,
     pub pockets: [Option<u8>; 2],
     pub copied_skill: Option<usize>,
     pub pocket_slot: usize,

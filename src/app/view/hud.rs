@@ -23,35 +23,25 @@ fn draw_gravity_glyph(center: Vec2, gravity: board::Gravity, accent: Color) {
 }
 impl Session {
     pub(in crate::app) fn draw_actors(&mut self, frame: &Frame) {
-        clear_background(Color::from_rgba(25, 27, 38, 255));
+        clear_background(UI_CANVAS);
         set_camera(&frame.cam);
         procedural_board();
         for enemy_side in [false, true] {
             let panel = side_panel_rect(enemy_side);
             let active_side = enemy_side == self.enemy_turn && self.hp > 0 && self.enemy > 0;
-            let accent = if enemy_side { ORANGE } else { SKYBLUE };
-            let frame_color = if active_side {
-                accent
+            let accent = if enemy_side { UI_ENEMY } else { UI_FOCUS };
+            let surface = if enemy_side {
+                Color::from_rgba(41, 37, 44, 255)
+            } else if active_side {
+                Color::from_rgba(28, 48, 57, 255)
             } else {
-                Color::new(0.25, 0.28, 0.35, 0.6)
+                UI_SURFACE
             };
+            draw_rectangle(panel.x, panel.y, panel.w, panel.h, surface);
+            outline(panel.x, panel.y, panel.w, panel.h, 1., UI_EDGE);
             if active_side {
-                draw_rectangle(
-                    panel.x,
-                    panel.y,
-                    panel.w,
-                    panel.h,
-                    Color::new(accent.r, accent.g, accent.b, 0.07),
-                );
+                draw_rectangle(panel.x + 1., panel.y + 1., panel.w - 2., 3., accent);
             }
-            outline(
-                panel.x,
-                panel.y,
-                panel.w,
-                panel.h,
-                if active_side { 3. } else { 1. },
-                frame_color,
-            );
             let (id, health, mana) = if enemy_side {
                 (self.enemy_id, self.enemy, self.enemy_mp)
             } else {
@@ -63,95 +53,91 @@ impl Session {
             } else {
                 HEROES[id].en
             };
-            let room = panel.w - 24. - if active_side { 88. } else { 0. };
-            label(name, x, 116., fit_size(name, 24., room), WHITE);
-            if active_side {
-                let tag = Rect::new(panel.x + panel.w - 92., 99., 80., 26.);
-                draw_rectangle(
-                    tag.x,
-                    tag.y,
-                    tag.w,
-                    tag.h,
-                    Color::new(accent.r * 0.3, accent.g * 0.3, accent.b * 0.3, 1.),
-                );
-                label_centered(
-                    tr_key(self.zh, "ui.hud.draw_actors.active"),
-                    tag.x + tag.w / 2.,
-                    tag.y + 19.,
-                    17.,
-                    accent,
-                );
-            }
-            let health_color = if enemy_side {
-                Color::new(1., 0.62, 0.62, 1.)
-            } else {
-                Color::new(0.6, 1., 0.6, 1.)
-            };
-            for (row, (name, value, max, color)) in [
-                (
-                    tr_key(self.zh, "ui.shared.hp"),
-                    health,
-                    content::health_cap(id, self.awakened[enemy_side as usize]),
-                    health_color,
-                ),
-                (
-                    tr_key(self.zh, "ui.shared.mp"),
-                    mana,
-                    content::mana_cap(id, self.awakened[enemy_side as usize]),
-                    SKYBLUE,
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let y = 139. + row as f32 * 33.;
-                let (shown, shown_max, extent) = if row == 0 {
-                    self.presentation.health_bar(enemy_side, value, max)
-                } else {
-                    self.presentation
-                        .mana_bar(enemy_side, value, content::mana_cap(id, false), max)
-                };
-                let amount = format!("{} / {}", shown.round() as i32, shown_max.round() as i32);
-                label(name, x, y, 18., color);
-                label(
-                    &amount,
-                    panel.x + panel.w - 12. - label_width(&amount, 18.),
-                    y,
-                    18.,
-                    color,
-                );
-                let visual_max = if row == 1 {
-                    content::mana_cap(id, true) as f32
-                } else {
-                    shown_max
-                };
-                let fill = (shown / visual_max.max(1.)).clamp(0., 1.) * extent;
-                draw_rectangle(
-                    x,
-                    y + 7.,
-                    200. * extent,
-                    9.,
-                    Color::new(0.1, 0.12, 0.17, 1.),
-                );
-                draw_rectangle(x, y + 7., 200. * fill, 9., color);
-                if row == 1 && content::mana_cap(id, false) < content::mana_cap(id, true) {
-                    let lock_x = x + 200. * content::mana_cap(id, false) as f32 / visual_max;
-                    if !self.awakened[enemy_side as usize] {
-                        draw_rectangle(
-                            lock_x,
-                            y + 7.,
-                            200. - (lock_x - x),
-                            9.,
-                            Color::new(0.16, 0.19, 0.25, 1.),
-                        );
-                        draw_lock(lock_x - 5.5, y + 3., SKYBLUE);
-                    } else if let Some(t) = self.presentation.awakening_progress(enemy_side) {
-                        draw_breaking_lock(lock_x - 5.5, y + 3., t, SKYBLUE);
-                    }
-                }
-            }
             let show_awake = self.awakened[enemy_side as usize]
                 && self.presentation.awakened_visible(enemy_side);
+            let mut name_width = panel.w - 24.;
+            if show_awake {
+                let stage = tr_key(self.zh, "ui.resource.awakened");
+                let size = 13.;
+                let width = label_width(stage, size);
+                label(stage, x + name_width - width, 116., size, GOLD);
+                name_width -= width + 10.;
+            }
+            label(name, x, 116., fit_size(name, 24., name_width), WHITE);
+
+            let rules = self.rules(enemy_side);
+            let health_cap = content::health_cap_in(id, rules);
+            let (shown_hp, shown_hp_cap, extent) =
+                self.presentation.health_bar(enemy_side, health, health_cap);
+            let mut health_bar = battle_resource_bar(enemy_side, false);
+            health_bar.w *= extent;
+            let health_color = if enemy_side {
+                ENEMY_HEALTH_METER
+            } else {
+                HEALTH_METER
+            };
+            draw_resource_value(
+                battle_resource_bar(enemy_side, false),
+                tr_key(self.zh, "ui.shared.hp"),
+                shown_hp.round() as i32,
+                Some(shown_hp_cap.round() as i32),
+                health_color,
+                self.zh,
+            );
+            draw_resource_track(
+                health_bar,
+                shown_hp / shown_hp_cap.max(1.),
+                1.,
+                health_color,
+            );
+            if !self.awakened[enemy_side as usize] {
+                let threshold = health_cap * content::AWAKENING_LINES[id] / 100;
+                draw_awakening_marker(health_bar, threshold as f32 / health_cap as f32);
+            }
+
+            let mana_bar = battle_resource_bar(enemy_side, true);
+            let mana_before_awake = content::mana_cap_in(
+                id,
+                content::Rules {
+                    awake: false,
+                    ..rules
+                },
+            );
+            let mana_after_awake = content::mana_cap_in(
+                id,
+                content::Rules {
+                    awake: true,
+                    ..rules
+                },
+            );
+            let mana_cap = content::mana_cap_in(id, rules);
+            let (shown_mp, shown_mp_cap, _) =
+                self.presentation
+                    .mana_bar(enemy_side, mana, mana_before_awake, mana_cap);
+            let visual_max = mana_before_awake.max(mana_after_awake) as f32;
+            draw_resource_value(
+                mana_bar,
+                tr_key(self.zh, "ui.shared.mp"),
+                shown_mp.round() as i32,
+                Some(shown_mp_cap.round() as i32),
+                MANA_METER,
+                self.zh,
+            );
+            draw_resource_track(
+                mana_bar,
+                shown_mp / visual_max,
+                shown_mp_cap / visual_max,
+                MANA_METER,
+            );
+            if mana_before_awake < mana_after_awake {
+                let boundary = mana_bar.x + mana_bar.w * mana_before_awake as f32 / visual_max;
+                let lock_x = (boundary + mana_bar.right()) / 2. - 5.5;
+                if !self.awakened[enemy_side as usize] {
+                    draw_lock(lock_x, mana_bar.y - 2., MANA_METER);
+                } else if let Some(t) = self.presentation.awakening_progress(enemy_side) {
+                    draw_breaking_lock(lock_x, mana_bar.y - 2., t, MANA_METER);
+                }
+            }
             let show_shadow = sprites::shadow_form(
                 id,
                 show_awake,
@@ -228,7 +214,7 @@ impl Session {
                 let target = if show_awake {
                     [80, 60, 40]
                         .iter()
-                        .filter(|&&v| health * 100 <= content::health_cap(id, true) * v)
+                        .filter(|&&v| health * 100 <= health_cap * v)
                         .count() as f32
                 } else {
                     0.
@@ -327,18 +313,12 @@ impl Session {
         let turn_color = if over {
             GOLD
         } else if self.enemy_turn {
-            ORANGE
+            UI_ENEMY
         } else {
-            SKYBLUE
+            UI_FOCUS
         };
-        draw_rectangle(
-            current.x,
-            current.y,
-            current.w,
-            current.h,
-            Color::new(0.07, 0.10, 0.16, 0.98),
-        );
-        outline(current.x, current.y, current.w, current.h, 2., turn_color);
+        draw_rectangle(current.x, current.y, current.w, current.h, UI_POPOVER);
+        outline(current.x, current.y, current.w, current.h, 1., turn_color);
         let chip = Rect::new(current.x + 5., current.y + 5., 104., current.h - 10.);
         draw_rectangle(
             chip.x,
@@ -367,29 +347,34 @@ impl Session {
             18.,
             turn_color,
         );
-        let chain_text = format!(
-            "{} {chain}",
-            tr_key(self.zh, "ui.hud.draw_turns.chain"),
-            chain = self.chain
-        );
-        let chain_x = current.x + current.w - 14. - label_width(&chain_text, 18.);
-        label(
-            &chain_text,
-            chain_x,
-            current.y + 28.,
-            18.,
-            if self.chain > 1 {
-                GOLD
-            } else if self.chain == 1 {
-                WHITE
-            } else {
-                GRAY
-            },
-        );
+        let choosing = !over
+            && !self.enemy_turn
+            && !self.action_done
+            && self.pending.is_empty()
+            && !self.presentation.busy()
+            && (self.targeting.is_some() || self.selected.is_some());
+        let mut chain_x = current.right();
+        if self.chain > 0 && !choosing {
+            let chain = format_text(
+                self.zh,
+                "ui.hud.draw_turns.chain",
+                &[&self.chain.to_string()],
+            );
+            chain_x -= 14. + label_width(&chain, 18.);
+            label(
+                &chain,
+                chain_x,
+                current.y + 28.,
+                18.,
+                if self.chain > 1 { GOLD } else { WHITE },
+            );
+        }
         let mut text_x = chip.x + chip.w + 12.;
-        if let Some(skill) = self.turn_log.current.last_skill() {
-            icons::draw(skill, text_x, current.y + 10., 22.);
-            text_x += 30.;
+        if !choosing {
+            if let Some(skill) = self.turn_log.current.last_skill() {
+                icons::draw(skill, text_x, current.y + 10., 22.);
+                text_x += 30.;
+            }
         }
         let phase = if over {
             tr_key(self.zh, "ui.hud.draw_turns.battle_over").to_string()
@@ -414,41 +399,70 @@ impl Session {
             tr_key(self.zh, "ui.hud.draw_turns.action_resolved").to_string()
         } else if self.enemy_turn {
             tr_key(self.zh, "ui.hud.draw_turns.enemy_is_choosing").to_string()
-        } else if self
-            .targeting
-            .is_some_and(|s| content::skill_profile(s, self.rules(false)).force_move)
-        {
-            content::role_text("Skill.force_prompt", self.zh).to_string()
         } else if let Some(skill) = self.targeting {
-            format!(
-                "{} · {}",
-                skill.name(self.zh),
-                tr_key(
+            let rules = self.rules(false);
+            let profile = content::skill_profile(skill, rules);
+            let rejected_target = matches!(self.note, "note.invalid_target" | "note.portal_edge")
+                && !board_cell_at(frame.pointer).is_some_and(|cell| {
+                    if profile.paired_target && self.target_anchor.is_none() {
+                        board::PortalEdge::at(cell, self.board_mechanics.gravity())
+                            .cells()
+                            .is_some()
+                    } else {
+                        content::legal_target(self.hero_id, self.hp, skill, &self.b, cell, rules)
+                    }
+                });
+            if self.note == "note.force_swap_rejected" || rejected_target {
+                localized_note(self.zh, self.note).to_owned()
+            } else if profile.force_move {
+                content::role_text("Skill.force_prompt", self.zh).to_owned()
+            } else if profile.paired_target {
+                let vertical = self.board_mechanics.gravity().vector().0 == 0;
+                let key = match (self.target_anchor.is_some(), vertical) {
+                    (false, true) => "ui.portal.first_bottom",
+                    (false, false) => "ui.portal.first_right",
+                    (true, true) => "ui.portal.second_column",
+                    (true, false) => "ui.portal.second_row",
+                };
+                tr_key(self.zh, key).to_owned()
+            } else {
+                let instruction = tr_key(
                     self.zh,
-                    if content::skill_profile(skill, self.rules(false))
-                        .projectile
-                        .is_some()
-                    {
+                    if profile.projectile.is_some() {
                         "projectile.controls"
                     } else {
                         "ui.hud.draw_turns.click_a_target"
-                    }
+                    },
+                );
+                format_text(
+                    self.zh,
+                    "ui.hud.targeting",
+                    &[&content::skill_name_in(skill, rules, self.zh), instruction],
                 )
-            )
+            }
         } else {
             localized_note(self.zh, self.note).to_string()
         };
-        // Actions so far, then the running result, or the phase until something changes.
-        let actions = self.turn_log.current.actions_text(self.zh);
+        // Give input instructions the full row until the player commits an action.
         let mut segments = Vec::new();
-        if !actions.is_empty() {
-            segments.push((actions, WHITE));
-            segments.push((" · ".to_string(), GRAY));
+        if !choosing {
+            let actions = self.turn_log.current.actions_text(self.zh);
+            if !actions.is_empty() {
+                segments.push((actions, WHITE));
+                segments.push((" · ".to_string(), GRAY));
+            }
         }
-        segments.push(match self.turn_log.current.results_text(self.zh) {
-            Some(results) => (results, GOLD),
-            None => (phase, WHITE),
-        });
+        segments.push(
+            match self
+                .turn_log
+                .current
+                .results_text(self.zh)
+                .filter(|_| !choosing)
+            {
+                Some(results) => (results, GOLD),
+                None => (phase, WHITE),
+            },
+        );
         label_segments(
             &segments,
             text_x,
@@ -456,75 +470,57 @@ impl Session {
             19.,
             chain_x - 12. - text_x,
         );
-        let previous = previous_turn_rect();
-        draw_rectangle(
-            previous.x,
-            previous.y,
-            previous.w,
-            previous.h,
-            Color::new(0.05, 0.06, 0.09, 0.92),
-        );
-        outline(
-            previous.x,
-            previous.y,
-            previous.w,
-            previous.h,
-            1.,
-            Color::new(0.25, 0.28, 0.35, 0.8),
-        );
-        label_centered(
-            tr_key(self.zh, "ui.hud.draw_turns.last_turn"),
-            chip.x + chip.w / 2.,
-            previous.y + 21.,
-            15.,
-            GRAY,
-        );
-        let segments = match &self.turn_log.previous {
-            Some(turn) => {
-                let mut segments = vec![
-                    if turn.enemy {
-                        (tr_key(self.zh, "ui.shared.enemy").to_string(), ORANGE)
-                    } else {
-                        (tr_key(self.zh, "ui.shared.you").to_string(), SKYBLUE)
-                    },
-                    (tr_key(self.zh, "ui.hud.draw_turns.text").to_string(), GRAY),
-                ];
-                let actions = turn.actions_text(self.zh);
-                if !actions.is_empty() {
-                    segments.push((actions, LIGHTGRAY));
-                    segments.push((" · ".to_string(), GRAY));
-                }
-                segments.push((
-                    turn.results_text(self.zh).unwrap_or_else(|| {
-                        tr_key(self.zh, "ui.hud.draw_turns.no_gain").to_string()
-                    }),
-                    LIGHTGRAY,
-                ));
-                if turn.chain > 1 {
-                    segments.push((
-                        format!(
-                            " · {} {}",
-                            tr_key(self.zh, "ui.hud.draw_turns.chain"),
-                            turn.chain
-                        ),
-                        GRAY,
-                    ));
-                }
-                segments
+        if let Some(turn) = &self.turn_log.previous {
+            let previous = previous_turn_rect();
+            draw_rectangle(previous.x, previous.y, previous.w, previous.h, UI_CANVAS);
+            label_centered(
+                tr_key(self.zh, "ui.hud.draw_turns.last_turn"),
+                chip.center().x,
+                previous.y + 21.,
+                14.,
+                UI_SECONDARY,
+            );
+            let (side, color) = if turn.enemy {
+                (tr_key(self.zh, "ui.shared.enemy"), UI_ENEMY)
+            } else {
+                (tr_key(self.zh, "ui.shared.you"), UI_FOCUS)
+            };
+            let mut segments = vec![
+                (side.to_owned(), color),
+                (
+                    tr_key(self.zh, "ui.hud.draw_turns.text").to_owned(),
+                    UI_SECONDARY,
+                ),
+            ];
+            let actions = turn.actions_text(self.zh);
+            if !actions.is_empty() {
+                segments.push((actions, UI_SECONDARY));
             }
-            None => vec![(
-                tr_key(self.zh, "ui.hud.draw_turns.none_yet").to_string(),
-                GRAY,
-            )],
-        };
-        let text_x = chip.x + chip.w + 12.;
-        label_segments(
-            &segments,
-            text_x,
-            previous.y + 21.,
-            15.,
-            previous.x + previous.w - 14. - text_x,
-        );
+            if let Some(result) = turn.results_text(self.zh) {
+                if segments.len() > 2 {
+                    segments.push((" · ".to_owned(), UI_SECONDARY));
+                }
+                segments.push((result, UI_SECONDARY));
+            }
+            if turn.chain > 1 {
+                segments.push((
+                    format_text(
+                        self.zh,
+                        "ui.hud.draw_turns.previous_chain",
+                        &[&turn.chain.to_string()],
+                    ),
+                    UI_SECONDARY,
+                ));
+            }
+            let x = chip.right() + 12.;
+            label_segments(
+                &segments,
+                x,
+                previous.y + 21.,
+                15.,
+                previous.right() - 14. - x,
+            );
+        }
         // Below the board frame; the hint legend uses this line while hints are shown.
         if self.new_role_states[self.enemy_turn as usize].force_armed && !self.hints_shown {
             label(
@@ -534,7 +530,11 @@ impl Session {
                 17.,
                 GOLD,
             );
-        } else if self.feedback_time > 0. && self.targeting.is_none() && !self.hints_shown {
+        } else if self.rogue.is_none()
+            && self.feedback_time > 0.
+            && self.targeting.is_none()
+            && !self.hints_shown
+        {
             let y = if self
                 .skill_effects
                 .as_ref()
@@ -564,54 +564,50 @@ impl Session {
     }
     fn draw_battle_status(&self) {
         let gravity_visible = self.gravity_change_available();
-        let (x, w) = (sidebar_x(false, 12.), 224.);
-        let h = if gravity_visible { 78. } else { 50. };
+        let ramp_visible = self.round >= content::FATIGUE_START_ROUND;
+        let x = sidebar_x(false, 12.);
+        let w = 224.;
         let y = if gravity_visible { 6. } else { 20. };
-        draw_rectangle(x, y, w, h, Color::from_rgba(20, 27, 38, 240));
-        outline(x, y, w, h, 1., Color::new(0.25, 0.28, 0.35, 0.8));
-        let round = crate::format_text(self.zh, "ui.hud.status.round", &[&self.round.to_string()]);
-        label(&round, x + 10., y + 16., 13., LIGHTGRAY);
-        let (heading, heading_color) = if self.round == content::FATIGUE_START_ROUND {
-            (tr_key(self.zh, "ui.hud.status.next_round"), GOLD)
-        } else {
-            (tr_key(self.zh, "ui.hud.status.global"), GRAY)
-        };
-        label(
-            heading,
-            x + w - 10. - label_width(heading, 11.),
-            y + 15.,
-            11.,
-            heading_color,
-        );
-        draw_line(
-            x + 8.,
-            y + 22.,
-            x + w - 8.,
-            y + 22.,
-            1.,
-            Color::from_rgba(45, 53, 66, 255),
-        );
-        let mut row = y + 22.;
+        let extra = if gravity_visible { 28. } else { 0. } + if ramp_visible { 23. } else { 0. };
+        let height = 26. + extra;
+        draw_rectangle(x, y, w, height, UI_SURFACE);
+        outline(x, y, w, height, 1., UI_EDGE);
+        let round = format_text(self.zh, "ui.hud.status.round", &[&self.round.to_string()]);
+        label(&round, x + 10., y + 18., 15., WHITE);
+        let mut row = y + 26.;
         if gravity_visible {
+            draw_line(x + 8., row, x + w - 8., row, 1., UI_EDGE);
             self.draw_gravity_row(x, row);
             row += 28.;
-            draw_line(
-                x + 8.,
-                row,
-                x + w - 8.,
-                row,
-                1.,
-                Color::from_rgba(45, 53, 66, 255),
-            );
         }
-        self.draw_global_row(x, row, w);
+        if ramp_visible {
+            let warning = self.round == content::FATIGUE_START_ROUND;
+            let heading = tr_key(
+                self.zh,
+                if warning {
+                    "ui.hud.status.next_round"
+                } else {
+                    "ui.hud.status.global"
+                },
+            );
+            let color = if warning { GOLD } else { UI_ENEMY };
+            label(
+                heading,
+                x + w - 10. - label_width(heading, 13.),
+                y + 18.,
+                13.,
+                color,
+            );
+            draw_line(x + 8., row, x + w - 8., row, 1., UI_EDGE);
+            self.draw_global_row(x, row, w, color);
+        }
     }
     fn draw_gravity_row(&self, x: f32, y: f32) {
         let gravity = self.board_mechanics.gravity();
         let active = self.board_mechanics.gravity_effect;
         let accent = match active {
-            Some(effect) if effect.owner => ORANGE,
-            Some(_) => SKYBLUE,
+            Some(effect) if effect.owner => UI_ENEMY,
+            Some(_) => UI_FOCUS,
             None => GRAY,
         };
         draw_gravity_glyph(vec2(x + 20., y + 14.), gravity, accent);
@@ -625,31 +621,27 @@ impl Session {
         label(
             &title,
             x + 38.,
-            y + 14.,
+            y + if active.is_some() { 13. } else { 19. },
             14.,
-            if active.is_some() { accent } else { WHITE },
+            if active.is_some() {
+                accent
+            } else {
+                UI_SECONDARY
+            },
         );
-        let state = if let Some(effect) = active {
-            tr_key(
+        if let Some(effect) = active {
+            let state = tr_key(
                 self.zh,
                 if effect.owner {
                     "ui.gravity.until_enemy"
                 } else {
                     "ui.gravity.until_yours"
                 },
-            )
-        } else {
-            tr_key(self.zh, "ui.gravity.default")
-        };
-        label(
-            state,
-            x + 38.,
-            y + 25.,
-            10.,
-            if active.is_some() { accent } else { GRAY },
-        );
+            );
+            label(state, x + 38., y + 25., 11., UI_SECONDARY);
+        }
     }
-    fn draw_global_row(&self, x: f32, y: f32, w: f32) {
+    fn draw_global_row(&self, x: f32, y: f32, w: f32, color: Color) {
         let displayed_round = if self.round == content::FATIGUE_START_ROUND {
             self.round + 1
         } else {
@@ -658,13 +650,6 @@ impl Session {
         let (damage_scale, healing_scale) = content::fatigue_scales(displayed_round);
         let damage = (damage_scale - 100).to_string();
         let healing = (100 - healing_scale).to_string();
-        let color = if self.round < content::FATIGUE_START_ROUND {
-            GRAY
-        } else if self.round == content::FATIGUE_START_ROUND {
-            GOLD
-        } else {
-            ORANGE
-        };
         let segments = [
             (
                 crate::format_text(self.zh, "ui.hud.status.damage", &[&damage]),

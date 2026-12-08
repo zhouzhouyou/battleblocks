@@ -86,7 +86,9 @@ impl Session {
             self.presentation.health_sources(
                 [before.hp, before.enemy_hp],
                 [self.hp, self.enemy],
+                self.enemy_turn,
                 [actor_source, opponent_source],
+                [0, applied.hit.restored],
             );
             let actual_heal = if self.enemy_turn {
                 self.enemy - before.enemy_hp
@@ -104,16 +106,13 @@ impl Session {
                 .add(actual_heal, actual_damage, actual_mana);
             self.turn_log.current.chain = self.turn_log.current.chain.max(self.chain.max(1));
             if self.reward {
-                self.feedback = format!(
-                    "{} · {}",
-                    if self.enemy_turn {
-                        tr_key(self.zh, "ui.shared.enemy")
-                    } else {
-                        tr_key(self.zh, "ui.shared.you")
-                    },
-                    reward_summary(self.zh, actual_heal, actual_damage, actual_mana)
-                );
-                self.feedback_time = 2.;
+                let wave = (self.chain > 1)
+                    .then(|| reward_summary(self.zh, actual_heal, actual_damage, actual_mana))
+                    .flatten();
+                self.feedback = wave.map_or_else(String::new, |summary| {
+                    format_text(self.zh, "combat.latest_clear", &[&summary])
+                });
+                self.feedback_time = if self.feedback.is_empty() { 0. } else { 2. };
             }
             let falls = board::drop_board_in(&mut self.b, self.board_mechanics)
                 .expect("validated board topology");

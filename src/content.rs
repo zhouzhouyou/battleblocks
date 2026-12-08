@@ -13,6 +13,8 @@ mod status;
 pub use status::*;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rules {
+    pub construction: Construction,
+    pub opponent_construction: Construction,
     pub projectile_aim: Option<projectile::Aim>,
     pub actor_enemy: bool,
     pub launch_from_right: bool,
@@ -41,6 +43,9 @@ impl Rules {
         self
     }
 }
+#[path = "content/roguelike.rs"]
+pub mod roguelike;
+pub use roguelike::Construction;
 pub const KNIGHT: usize = 7;
 pub const DWARF: usize = 8;
 pub const PRIEST: usize = 9;

@@ -1,4 +1,7 @@
-use crate::{board::TileFall, label, outline, Board, N};
+use crate::{
+    board::TileFall, fit_size, format_text, label, label_width, outline, side_panel_rect, tr_key,
+    Board, HEALTH_METER, N, UI_ENEMY, UI_POPOVER, UI_SECONDARY,
+};
 use macroquad::prelude::*;
 /// Duration of the one-shot cast window: the hero's cast animation spans all of it.
 pub const CAST_TIME: f64 = 1.4;
@@ -262,10 +265,15 @@ impl Presentation {
                 ((1.1 - t) / 0.35).clamp(0., 1.)
             };
             let x = panel.x + panel.w / 2.;
+            let top = 232. - t * 9.;
+            let height = if t > 0.45 { 58. } else { 32. };
+            let mut fill = UI_POPOVER;
+            fill.a = alpha * 0.95;
+            draw_rectangle(x - 78., top, 156., height, fill);
             crate::label_centered(
                 crate::tr_key(zh, "combat.awakening_banner"),
                 x,
-                255. - t * 9.,
+                top + 23.,
                 24.,
                 Color::new(1., 0.8, 0.4, alpha),
             );
@@ -278,7 +286,7 @@ impl Presentation {
                 crate::label_centered(
                     &text,
                     x,
-                    282. - t * 9.,
+                    top + 50.,
                     18.,
                     Color::new(0.6, 1., 0.7, alpha),
                 );
@@ -325,7 +333,7 @@ impl Presentation {
                 }
             }
         }
-        if matches!(hero, 0 | crate::content::KNIGHT) && a.1 == b.1 && !parallel {
+        if crate::content::movement_profile(hero).columns && a.1 == b.1 && !parallel {
             pairs = (0..N).map(|y| ((a.0, y), (b.0, y))).collect();
         }
         self.motions.clear();
@@ -375,16 +383,26 @@ impl Presentation {
     pub fn delay_fall(&mut self, seconds: f64) {
         self.motion_delay = seconds.max(0.);
     }
-    /// Show the actual current source independently for each affected side.
-    pub fn health_sources(&mut self, before: [i32; 2], after: [i32; 2], sources: [&str; 2]) {
+    /// Health snapshots are player-first. Sources and awakening recovery are actor-first.
+    pub fn health_sources(
+        &mut self,
+        before: [i32; 2],
+        after: [i32; 2],
+        actor_enemy: bool,
+        sources: [&str; 2],
+        awakening_recovery: [i32; 2],
+    ) {
         for i in 0..2 {
-            if before[i] != after[i] {
+            let source_index = i ^ usize::from(actor_enemy);
+            // The awakening animation already shows the restoration separately.
+            let after_impact = after[i] - awakening_recovery[source_index];
+            if before[i] != after_impact {
                 self.popups.push(Popup {
                     enemy: i == 1,
                     before: before[i],
-                    after: after[i],
+                    after: after_impact,
                     time: 2.4,
-                    source: sources[i].to_string(),
+                    source: sources[source_index].to_string(),
                 });
             }
         }
@@ -458,78 +476,60 @@ impl Presentation {
     }
     pub fn draw_health(&self, zh: bool, compact: [bool; 2]) {
         for side in [false, true] {
+            let panel = side_panel_rect(side);
+            let compact = compact[usize::from(side)];
             for (i, p) in self
                 .popups
                 .iter()
                 .filter(|p| p.enemy == side)
                 .rev()
-                .take(3)
+                .take(2)
                 .enumerate()
             {
-                let x = crate::sidebar_x(side, if side { 802. } else { 22. });
-                let y = 246. + i as f32 * 58. - (2.4 - p.time) * 8.;
                 let delta = p.after - p.before;
-                let color = if delta < 0 { ORANGE } else { GREEN };
+                let color = if delta < 0 { UI_ENEMY } else { HEALTH_METER };
+                let amount = format_text(
+                    zh,
+                    if delta < 0 {
+                        "combat.popup_damage"
+                    } else {
+                        "combat.popup_heal"
+                    },
+                    &[&delta.abs().to_string()],
+                );
                 // Keep spell overlays and status rows readable; use the strip below the board.
-                if compact[side as usize] {
-                    if i < 2 {
-                        let amount = crate::format_text(
-                            zh,
-                            if delta < 0 {
-                                "combat.popup_damage"
-                            } else {
-                                "combat.popup_heal"
-                            },
-                            &[&delta.abs().to_string()],
-                        );
-                        label(
-                            &format!(
-                                "{} {} · {}",
-                                if side {
-                                    if zh {
-                                        "敌方"
-                                    } else {
-                                        "Enemy"
-                                    }
-                                } else if zh {
-                                    "我方"
-                                } else {
-                                    "Player"
-                                },
-                                amount,
-                                p.source
-                            ),
-                            if side { 520. } else { 262. },
-                            651. + i as f32 * 16.,
-                            13.,
-                            color,
-                        );
-                    }
+                if compact {
+                    let owner = tr_key(
+                        zh,
+                        if side {
+                            "ui.shared.enemy"
+                        } else {
+                            "ui.shared.you"
+                        },
+                    );
+                    let impact =
+                        format_text(zh, "combat.popup_compact", &[owner, &amount, &p.source]);
+                    label(
+                        &impact,
+                        if side { 520. } else { 262. },
+                        651. + i as f32 * 16.,
+                        fit_size(&impact, 13., 240.),
+                        color,
+                    );
                     continue;
                 }
-                draw_rectangle(x, y - 22., 200., 52., Color::new(0.04, 0.05, 0.08, 0.93));
-                label(
-                    &crate::format_text(
-                        zh,
-                        if delta < 0 {
-                            "combat.popup_damage"
-                        } else {
-                            "combat.popup_heal"
-                        },
-                        &[&delta.abs().to_string()],
-                    ),
-                    x + 5.,
-                    y,
-                    24.,
-                    color,
-                );
-                label(
-                    &format!("{} → {} · {}", p.before, p.after, p.source),
-                    x + 5.,
-                    y + 20.,
-                    13.,
-                    WHITE,
-                );
+                let x = panel.x + 12.;
+                let max_width = panel.w - 24.;
+                let amount_width = label_width(&amount, 18.);
+                let source_x = 10. + amount_width + 12.;
+                let source_size = fit_size(&p.source, 14., max_width - source_x - 10.);
+                let width = source_x + label_width(&p.source, source_size) + 10.;
+                // Reserve the upper half of the portrait for the awakening banner.
+                let y = 328. + i as f32 * 36. - (2.4 - p.time) * 8.;
+                draw_rectangle(x, y - 21., width, 29., UI_POPOVER);
+                draw_rectangle(x, y - 21., 2., 29., color);
+                label(&amount, x + 10., y, 18., color);
+                label(&p.source, x + source_x, y, source_size, UI_SECONDARY);
             }
         }
     }
@@ -572,7 +572,7 @@ mod tests {
         let b = [[2; N]; N];
         let mut p = Presentation::default();
         p.swap(&b, (0, 0), (1, 0), false, true, 2);
-        p.health_sources([700, 500], [700, 350], ["charge", "charge"]);
+        p.health_sources([700, 500], [700, 350], false, ["charge", "charge"], [0, 0]);
         assert!(p.hides(0, 0));
         assert!(p.actor_enemy);
         p.tick(SWAP_TIME + 0.01);
@@ -585,10 +585,33 @@ mod tests {
     #[test]
     fn health_popups_keep_the_current_source_for_each_side() {
         let mut p = Presentation::default();
-        p.health_sources([700, 400], [650, 350], ["auto recovery", "madness"]);
+        p.health_sources(
+            [700, 400],
+            [650, 350],
+            false,
+            ["auto recovery", "madness"],
+            [0, 0],
+        );
         assert_eq!(p.popups.len(), 2);
         assert_eq!(p.popups[0].source, "auto recovery");
         assert_eq!(p.popups[1].source, "madness");
+    }
+
+    #[test]
+    fn enemy_attack_popup_excludes_awakening_recovery_and_uses_the_target_source() {
+        let mut p = Presentation::default();
+        p.health_sources(
+            [225, 400],
+            [275, 420],
+            true,
+            ["recovery", "attack"],
+            [0, 119],
+        );
+        assert_eq!(p.popups.len(), 2);
+        assert_eq!(p.popups[0].after - p.popups[0].before, -69);
+        assert_eq!(p.popups[0].source, "attack");
+        assert_eq!(p.popups[1].after - p.popups[1].before, 20);
+        assert_eq!(p.popups[1].source, "recovery");
     }
 
     #[test]

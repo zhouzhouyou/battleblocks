@@ -40,7 +40,8 @@ if not args.native_only:
     if web.exists():shutil.rmtree(web)
     web.mkdir()
     registry=next((Path.home()/'.cargo/registry/src').glob('*/miniquad-0.4.11'))
-    (web/'mq_js_bundle.js').write_bytes((registry/'js/gl.js').read_bytes()+b'\n'+(ROOT/'src/audio/web.js').read_bytes())
+    scripts = [registry/'js/gl.js', ROOT/'src/audio/web.js', ROOT/'src/app/rogue_save_web.js']
+    (web/'mq_js_bundle.js').write_bytes(b'\n'.join(script.read_bytes() for script in scripts))
     shutil.copy2(ROOT/'target/wasm32-unknown-unknown/release/battleblocks.wasm',web/'battleblocks.wasm')
     # Sprite atlases and effect sheets ship beside the module and are fetched on
     # demand; the list is exactly what the source registers with `asset!`.

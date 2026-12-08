@@ -212,13 +212,13 @@ pub fn choose_skill_available_in(
             .filter(|s| {
                 crate::content::payment_in(id, hp, mp, *s, rules).is_some()
                     && !(crate::content::skill_profile(*s, rules).healing_only
-                        && hp == crate::content::health_cap(id, rules.awake))
+                        && hp == crate::content::health_cap_in(id, rules))
             })
             .filter(|s| {
                 !((crate::content::skill_profile(*s, rules).requires_unarmed && armed)
                     || (crate::content::skill_profile(*s, rules).requires_no_bonus && bonus > 0)
                     || (crate::content::skill_profile(*s, rules).healing_only
-                        && hp == crate::content::health_cap(id, rules.awake)))
+                        && hp == crate::content::health_cap_in(id, rules)))
             })
             .collect();
         return if affordable.is_empty() || crate::rng::gen_range(0, 4) != 0 {
@@ -272,7 +272,7 @@ pub fn choose_skill_available_in(
         .filter(|s| {
             crate::content::payment_in(id, hp, mp, *s, rules).is_some()
                 && !(crate::content::skill_profile(*s, rules).healing_only
-                    && hp == crate::content::health_cap(id, rules.awake))
+                    && hp == crate::content::health_cap_in(id, rules))
         })
         .filter(|s| {
             !((crate::content::skill_profile(*s, rules).requires_unarmed && armed)

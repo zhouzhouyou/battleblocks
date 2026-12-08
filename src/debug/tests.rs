@@ -1,6 +1,7 @@
 use super::*;
 fn state(enemy_turn: bool, hp: i32) -> Snapshot {
     Snapshot {
+        rogue_potions: None,
         perspective_reversed: false,
         cooldowns: Default::default(),
         new_role_states: Default::default(),
@@ -57,6 +58,9 @@ fn console() -> Console {
         follow_game: true,
         scroll: 0,
         input: String::new(),
+        command_history: VecDeque::new(),
+        command_history_index: None,
+        command_draft: String::new(),
         output: VecDeque::new(),
         commands: VecDeque::new(),
         history: Vec::new(),
@@ -72,6 +76,27 @@ fn console() -> Console {
         path: String::new(),
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn command_history_recalls_edits_and_restores_the_draft() {
+    let mut c = console();
+    c.input = "draft".into();
+    c.record_command(" status ");
+    c.record_command("status");
+    c.record_command("win");
+    c.browse_commands(true);
+    assert_eq!(c.input, "win");
+    c.browse_commands(true);
+    c.browse_commands(true);
+    assert_eq!(c.input, "status");
+    c.browse_commands(false);
+    assert_eq!(c.input, "win");
+    c.browse_commands(false);
+    assert_eq!(c.input, "draft");
+    assert_eq!(parse("win"), Ok(Command::Win));
+    assert!(parse("win enemy").is_err());
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn undo_player_removes_enemy_actions_and_debug_edits() {

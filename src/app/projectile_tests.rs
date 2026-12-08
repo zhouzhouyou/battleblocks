@@ -324,6 +324,147 @@ fn projectile_rewards_respect_payment_caps_opponents_and_pure_preview() {
 }
 
 #[test]
+fn shattershot_pulses_preserve_trajectory_and_match_the_real_cast() {
+    use content::roguelike::KEY_SOLID;
+    for enemy in [content::DWARF, content::NUN] {
+        let mut s = session();
+        s.enemy_id = enemy;
+        s.enemy = content::health_cap(enemy, false);
+        s.b = [[2; N]; N];
+        let skill = Skill::LightSlingshot;
+        let aim = Aim::default();
+        let ordinary = content::skill_profile(skill, s.rules(false))
+            .projectile
+            .unwrap()
+            .solve(&s.b, aim);
+        assert!(ordinary.explosion_cells.is_empty());
+        s.new_role_states[0].construction.evolutions = KEY_SOLID;
+        let rules = content::Rules {
+            projectile_aim: Some(aim),
+            ..s.rules(false)
+        };
+        let config = content::skill_profile(skill, rules).projectile.unwrap();
+        let flight = config.solve(&s.b, aim);
+        assert_eq!(flight.hits, ordinary.hits);
+        assert_eq!(flight.duration, ordinary.duration);
+        assert!(flight.hits.len() > 1);
+        assert!(flight.impact_burst_radius.is_some());
+        let direct: std::collections::BTreeSet<_> =
+            flight.hits.iter().map(|hit| hit.cell).collect();
+        let mut neighbors = std::collections::BTreeSet::new();
+        for &(x, y) in &direct {
+            for (nx, ny) in [
+                (x.wrapping_sub(1), y),
+                (x + 1, y),
+                (x, y.wrapping_sub(1)),
+                (x, y + 1),
+            ] {
+                if nx < N && ny < N && !direct.contains(&(nx, ny)) {
+                    neighbors.insert((nx, ny));
+                }
+            }
+        }
+        assert!(!neighbors.is_empty());
+        assert_eq!(flight.explosion_cells.len(), neighbors.len());
+        assert_eq!(
+            flight
+                .explosion_cells
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>(),
+            neighbors
+        );
+        let before = s.snapshot();
+        let preview = content::preview_rewards_in(
+            skill,
+            &s.b,
+            (3, 3),
+            s.hero_id,
+            s.hp,
+            s.mp,
+            s.enemy,
+            0,
+            rules,
+        );
+        let cost = content::skill_cost_in(s.hero_id, skill, rules);
+        assert_eq!(preview.mana_after, 160 - cost);
+        assert_eq!(s.snapshot().json(), before.json());
+        assert_eq!(rng::state(), before.rng_state);
+        let mut frame = Frame::headless(0.01);
+        frame.command_skill = Some(skill);
+        frame.command_aim = Some(aim);
+        assert!(s.cast_skill(&frame, Some(skill), false));
+        assert_eq!(s.mp, 160 - cost);
+        assert_eq!(
+            s.charge_damage.as_ref().unwrap().projectile.as_ref(),
+            Some(&flight)
+        );
+        s.presentation.tick(10.);
+        s.advance_turn(&frame);
+        assert_eq!(
+            (s.hp, s.mp, s.enemy),
+            (
+                preview.health_after,
+                preview.mana_after,
+                preview.enemy_health_after
+            )
+        );
+        s.restore(before);
+        assert_eq!(s.mp, 160);
+        assert_eq!(s.rules(false).construction.evolutions, KEY_SOLID);
+        s.b = [[3; N]; N];
+        let capped = content::preview_rewards_in(
+            skill,
+            &s.b,
+            (3, 3),
+            s.hero_id,
+            s.hp,
+            s.mp,
+            s.enemy,
+            0,
+            rules,
+        );
+        assert_eq!(capped.mana_after, content::mana_cap(s.hero_id, false));
+    }
+}
+
+#[test]
+fn overcharge_can_unlock_heavy_ammo_and_adds_real_blast_coverage() {
+    use content::{
+        projectile::Ammo,
+        roguelike::{Kind, Perk, KEY_BLAST},
+    };
+    let mut s = session();
+    s.b = [[2; N]; N];
+    let aim = Aim {
+        ammo: Ammo::Explosive,
+        ..Default::default()
+    };
+    let skill = Skill::HeavySlingshot;
+    let config = |s: &Session| {
+        content::skill_profile(skill, s.rules(false))
+            .projectile
+            .unwrap()
+    };
+    assert!(config(&s).explosion.is_none());
+    s.new_role_states[0].construction.evolutions = KEY_BLAST;
+    assert!(config(&s).explosion.is_some());
+    s.new_role_states[0].construction.evolutions = 0;
+    s.new_role_states[0].construction.perks[0] = Some(Perk {
+        kind: Kind::Radius,
+        tier: 1,
+    });
+    let ordinary = config(&s);
+    let ordinary_flight = ordinary.solve(&s.b, aim);
+    s.new_role_states[0].construction.evolutions = KEY_BLAST;
+    let upgraded = config(&s);
+    let upgraded_flight = upgraded.solve(&s.b, aim);
+    assert_eq!(upgraded_flight.hits, ordinary_flight.hits);
+    assert!(upgraded_flight.explosion_cells.len() > ordinary_flight.explosion_cells.len());
+    assert_eq!(upgraded.explosion.unwrap().reward.percent, [75; 3]);
+}
+
+#[test]
 fn projectile_plans_search_both_ammunition_types_and_preserve_the_selected_shot() {
     use super::planning::{PlanAction, SearchPolicy};
     use content::projectile::Ammo;

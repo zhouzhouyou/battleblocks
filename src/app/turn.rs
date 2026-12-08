@@ -38,27 +38,12 @@ impl Session {
             self.presentation.health_sources(
                 [before.hp, before.enemy_hp],
                 [self.hp, self.enemy],
+                impact.actor_enemy,
                 [actor_source, opponent_source],
+                [0, applied.hit.restored],
             );
-            self.feedback = format!(
-                "{} · {} {}",
-                skill.name(self.zh),
-                tr_key(self.zh, "ui.turn.advance_turn.damage"),
-                actual
-            );
-            if impact.projectile.is_some() {
-                self.feedback = crate::format_text(
-                    self.zh,
-                    "projectile.result",
-                    &[
-                        skill.name(self.zh),
-                        &heal.to_string(),
-                        &actual.to_string(),
-                        &mana.to_string(),
-                    ],
-                );
-            }
-            self.feedback_time = 2.5;
+            self.feedback.clear();
+            self.feedback_time = 0.;
             self.deadline = 0.;
             self.console.event(
                 "skill_hit",
@@ -154,7 +139,9 @@ impl Session {
                 self.presentation.health_sources(
                     [before_recovery.hp, before_recovery.enemy_hp],
                     [self.hp, self.enemy],
+                    self.enemy_turn,
                     [actor_source, opponent_source],
+                    [0, applied.hit.restored],
                 );
                 self.console.event(
                     "turn_end_effect",
@@ -249,7 +236,8 @@ impl Session {
             let voluntary = no_swaps
                 && !self.enemy_turn
                 && (frame.key(KeyCode::F2)
-                    || (frame.clicked(MouseButton::Left) && reroll_rect().contains(frame.pointer)));
+                    || (frame.clicked(MouseButton::Left)
+                        && reroll_rect(self.rogue.is_some()).contains(frame.pointer)));
             if automatic || voluntary {
                 let before = self.snapshot();
                 if voluntary {

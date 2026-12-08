@@ -388,6 +388,7 @@ pub fn dispatch_rules(
     event: &mut RuleEvent<'_>,
     triggers: &mut Vec<AbilityTrigger>,
 ) {
+    roguelike::handle(ctx, event, triggers);
     for &p in passives(ctx.hero, ctx.rules.awake) {
         let id = AbilityId::Passive(p);
         if ability_enabled(ctx, id) {

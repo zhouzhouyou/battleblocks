@@ -87,9 +87,13 @@ fn draw_path(flight: &Flight, time: f64, color: Color) {
     }
 }
 
+const IMPACT_BURST_DURATION: f32 = 0.45;
+
 pub(super) fn aftermath(flight: &Flight) -> f64 {
     if flight.explosion_radius.is_some() {
         effects::PROJECTILE_BLAST_DURATION as f64
+    } else if flight.impact_burst_radius.is_some() {
+        IMPACT_BURST_DURATION as f64
     } else {
         0.3
     }
@@ -242,6 +246,17 @@ impl Session {
                 label_centered(&text, 512., 100., 16., GOLD);
                 for hit in flight.hits.iter().filter(|h| h.time <= elapsed) {
                     let age = (elapsed - hit.time) as f32;
+                    if let (Some(radius), Some(effects)) =
+                        (flight.impact_burst_radius, &self.skill_effects)
+                    {
+                        if age < IMPACT_BURST_DURATION {
+                            effects.draw_projectile_blast(
+                                screen(hit.tile_center()),
+                                radius as f32 * 64.,
+                                age * effects::PROJECTILE_BLAST_DURATION / IMPACT_BURST_DURATION,
+                            );
+                        }
+                    }
                     if age < 0.3 {
                         let c = screen(hit.position);
                         draw_circle_lines(c.x, c.y, 8. + age * 40., 2., ORANGE);
@@ -291,6 +306,12 @@ impl Session {
                 3.,
                 ORANGE,
             );
+        }
+        if let Some(radius) = flight.impact_burst_radius {
+            for hit in &flight.hits {
+                let center = screen(hit.tile_center());
+                draw_circle_lines(center.x, center.y, radius as f32 * 64., 1., ORANGE);
+            }
         }
         let end = screen(flight.position(flight.duration));
         draw_circle(end.x, end.y, 5., SKYBLUE);

@@ -21,6 +21,7 @@ impl Session {
         frame.restart_command = false;
         // Process one command per frame so multiple CLI commands retain their order.
         if let Some(line) = self.console.commands.pop_front() {
+            self.console.record_command(&line);
             if !self.console.quiet() {
                 self.console.say(&format!("> {line}"));
             }
@@ -73,11 +74,65 @@ impl Session {
                     match command {
                         Command::Help => self.console.help(),
                         Command::Status => {
-                            let status = if self.console.zh {
-                                format!("状态：我方 {}({hero_id}) 生命 {hp}/{} 魔力 {mp}/{} · 敌方 {}({enemy_id}) 生命 {enemy}/{} 魔力 {enemy_mp}/{} · 行动方 {} · 待结算 {} 格 · 增幅 {extra_bonus} · 三线 {} · AI {} · 暂停 {}",HEROES[self.hero_id].zh,HEROES[self.hero_id].hp,content::mana_cap(self.hero_id, self.awakened[0]),HEROES[self.enemy_id].zh,HEROES[self.enemy_id].hp,content::mana_cap(self.enemy_id, self.awakened[1]),if self.enemy_turn{"敌方"}else{"玩家"},self.pending.len(),if self.armed{"是"}else{"否"},["入门","标准","进阶"][self.difficulty],if self.paused{"是"}else{"否"},enemy = self.enemy, enemy_id = self.enemy_id, enemy_mp = self.enemy_mp, extra_bonus = self.extra_bonus, hero_id = self.hero_id, hp = self.hp, mp = self.mp)
-                            } else {
-                                format!("Hero={} Enemy={} HP={}/{} MP={}/{} turn={} pending={} buff={} armed={} AI={} paused={}",self.hero_id,self.enemy_id,self.hp,self.enemy,self.mp,self.enemy_mp,if self.enemy_turn{"enemy"}else{"player"},self.pending.len(),self.extra_bonus,self.armed,self.difficulty,self.paused)
+                            let zh = self.console.zh;
+                            let side = |enemy, id: usize, hp: i32, mp: i32| {
+                                let hero = &HEROES[id];
+                                let rules = self.rules(enemy);
+                                format_text(
+                                    zh,
+                                    "debug.status.side",
+                                    &[
+                                        if zh { hero.zh } else { hero.en },
+                                        &id.to_string(),
+                                        &hp.to_string(),
+                                        &content::health_cap_in(id, rules).to_string(),
+                                        &mp.to_string(),
+                                        &content::mana_cap_in(id, rules).to_string(),
+                                    ],
+                                )
                             };
+                            let status = format_text(
+                                zh,
+                                "debug.status",
+                                &[
+                                    &side(false, self.hero_id, self.hp, self.mp),
+                                    &side(true, self.enemy_id, self.enemy, self.enemy_mp),
+                                    tr_key(
+                                        zh,
+                                        if self.enemy_turn {
+                                            "ui.shared.enemy"
+                                        } else {
+                                            "ui.shared.you"
+                                        },
+                                    ),
+                                    &self.pending.len().to_string(),
+                                    &self.extra_bonus.to_string(),
+                                    tr_key(
+                                        zh,
+                                        if self.armed {
+                                            "debug.status.yes"
+                                        } else {
+                                            "debug.status.no"
+                                        },
+                                    ),
+                                    tr_key(
+                                        zh,
+                                        [
+                                            "ui.shared.beginner",
+                                            "ui.shared.standard",
+                                            "ui.shared.advanced",
+                                        ][self.difficulty],
+                                    ),
+                                    tr_key(
+                                        zh,
+                                        if self.paused {
+                                            "debug.status.yes"
+                                        } else {
+                                            "debug.status.no"
+                                        },
+                                    ),
+                                ],
+                            );
                             self.console.say(&status);
                         }
                         Command::Board => {
@@ -105,6 +160,33 @@ impl Session {
                             }
                         }
                         Command::Restart => frame.restart_command = true,
+                        Command::Win => {
+                            if self.choosing
+                                || self.roguelike_between_battles()
+                                || self.hp == 0
+                                || self.enemy == 0
+                            {
+                                self.console
+                                    .say(tr_key(self.console.zh, "debug.win.live_battle"));
+                            } else {
+                                self.console.checkpoint_edit(before.clone());
+                                let mut won = before.clone();
+                                won.enemy_hp = 0;
+                                won.pending.clear();
+                                won.charge_damage = None;
+                                won.charge_remaining = 0.;
+                                won.action_done = false;
+                                won.deadline = 0.;
+                                won.reward = false;
+                                won.chain = 0;
+                                won.paused = false;
+                                self.restore(won);
+                                self.console.open = false;
+                                self.console
+                                    .event("debug_edit", &line, &before, &self.snapshot());
+                                self.finish_battle_if_decided();
+                            }
+                        }
                         Command::Move(a, c) => {
                             if self.choosing
                                 || self.enemy_turn
@@ -259,29 +341,23 @@ impl Session {
                                     Command::Shuffle => self.b = fresh(),
                                     Command::Seed(seed) => rng::srand(seed),
                                     Command::Hp(side, value) => {
+                                        let rules = self.rules(side);
                                         if side {
-                                            self.enemy = value.min(content::health_cap(
-                                                self.enemy_id,
-                                                self.awakened[1],
-                                            ))
+                                            self.enemy = value
+                                                .min(content::health_cap_in(self.enemy_id, rules));
                                         } else {
-                                            self.hp = value.min(content::health_cap(
-                                                self.hero_id,
-                                                self.awakened[0],
-                                            ))
+                                            self.hp = value
+                                                .min(content::health_cap_in(self.hero_id, rules));
                                         }
                                     }
                                     Command::Mp(side, value) => {
+                                        let rules = self.rules(side);
                                         if side {
-                                            self.enemy_mp = value.min(content::mana_cap(
-                                                self.enemy_id,
-                                                self.awakened[1],
-                                            ))
+                                            self.enemy_mp = value
+                                                .min(content::mana_cap_in(self.enemy_id, rules));
                                         } else {
-                                            self.mp = value.min(content::mana_cap(
-                                                self.hero_id,
-                                                self.awakened[0],
-                                            ))
+                                            self.mp = value
+                                                .min(content::mana_cap_in(self.hero_id, rules));
                                         }
                                     }
                                     Command::Turn(side) => {

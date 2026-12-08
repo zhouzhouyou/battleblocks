@@ -64,7 +64,7 @@ impl Session {
                 presentation::draw_move_hint(
                     a,
                     c,
-                    hint_actor == 0 && !self.armed && a.1 == c.1,
+                    content::movement_profile(hint_actor).columns && !self.armed && a.1 == c.1,
                     i + 1,
                     focused_hint == Some(i),
                 );
@@ -104,49 +104,47 @@ impl Session {
                 hints_rect.y,
                 hints_rect.w,
                 hints_rect.h,
-                Color::new(0.10, 0.17, 0.23, 1.),
+                UI_SURFACE,
             );
             outline(
                 hints_rect.x,
                 hints_rect.y,
                 hints_rect.w,
                 hints_rect.h,
-                2.,
-                if show_moves { GOLD } else { GRAY },
+                1.,
+                if show_moves { UI_FOCUS } else { UI_EDGE },
             );
             let heading = tr_key(self.zh, "ui.hints.draw_hints.moves_hold_h");
             label(
                 heading,
                 hints_rect.x + 8.,
-                hints_rect.y + 19.,
+                hints_rect.y + if show_moves { 19. } else { 29. },
                 fit_size(heading, 16., hints_rect.w - 16.),
                 if self.hints_ready(frame) {
-                    SKYBLUE
+                    UI_FOCUS
                 } else {
-                    GRAY
+                    UI_SECONDARY
                 },
             );
-            let detail = if show_moves {
-                format!(
-                    "{} · {} {}",
-                    if self.zh {
-                        HEROES[hint_actor].zh
-                    } else {
-                        HEROES[hint_actor].en
-                    },
-                    legal_hints.len(),
-                    tr_key(self.zh, "ui.hints.draw_hints.moves")
-                )
-            } else {
-                tr_key(self.zh, "ui.hints.draw_hints.hover_to_list_click_to_play").to_string()
-            };
-            label(
-                &detail,
-                hints_rect.x + 8.,
-                hints_rect.y + 36.,
-                13.,
-                if show_moves { GOLD } else { GRAY },
-            );
+            if show_moves {
+                let name = if self.zh {
+                    HEROES[hint_actor].zh
+                } else {
+                    HEROES[hint_actor].en
+                };
+                let text = format_text(
+                    self.zh,
+                    "ui.hints.summary",
+                    &[name, &legal_hints.len().to_string()],
+                );
+                label(
+                    &text,
+                    hints_rect.x + 8.,
+                    hints_rect.y + 36.,
+                    fit_size(&text, 13., hints_rect.w - 16.),
+                    UI_SECONDARY,
+                );
+            }
         }
 
         if show_moves {
@@ -321,70 +319,103 @@ impl Session {
 
 impl Session {
     fn draw_plan_hints(&mut self, frame: &Frame) {
+        use crate::app::hints::{
+            plan_close_rect, plan_cost, plan_pages, PLAN_DOCK, PLAN_STEP_GAP, PLAN_STEP_Y,
+        };
+        const INK: Color = Color::from_rgba(12, 20, 32, 255);
+        const ROW: Color = Color::from_rgba(24, 41, 55, 255);
+        const HOVER: Color = Color::from_rgba(37, 57, 72, 255);
+        const EDGE: Color = Color::from_rgba(63, 85, 106, 255);
+        const MUTED: Color = Color::from_rgba(174, 194, 213, 255);
+
         let ranked = self.ranked_ai_plans(false);
-        let plans = &ranked[..ranked.len().min(6)];
-        let pages = crate::app::hints::plan_pages(plans);
+        let pages = plan_pages(&ranked);
+        let multiple_pages = pages.len() > 1;
+        let prev = Rect::new(PLAN_DOCK.x + 10., 652., 64., 38.);
+        let next = Rect::new(PLAN_DOCK.x + PLAN_DOCK.w - 74., 652., 64., 38.);
+        let wheel = if PLAN_DOCK.contains(frame.pointer) && !frame.block_input {
+            mouse_wheel().1
+        } else {
+            0.
+        };
         self.move_hint_page = self.move_hint_page.min(pages.len() - 1);
-        let current_bottom = pages[self.move_hint_page]
-            .last()
-            .map_or(340., |(_, r)| r.y + r.h)
-            .max(340.);
-        let prev = Rect::new(sidebar_x(true, 584.), current_bottom + 10., 70., 24.);
-        let next = Rect::new(sidebar_x(true, 930.), current_bottom + 10., 70., 24.);
-        if frame.key(KeyCode::Right)
-            || mouse_wheel().1 < 0.
-            || (frame.clicked(MouseButton::Left) && next.contains(frame.pointer))
-        {
-            self.move_hint_page = (self.move_hint_page + 1).min(pages.len() - 1);
+        if multiple_pages {
+            let click = frame.clicked(MouseButton::Left);
+            if frame.key(KeyCode::Right) || wheel < 0. || (click && next.contains(frame.pointer)) {
+                self.move_hint_page = (self.move_hint_page + 1).min(pages.len() - 1);
+            } else if frame.key(KeyCode::Left)
+                || wheel > 0.
+                || (click && prev.contains(frame.pointer))
+            {
+                self.move_hint_page = self.move_hint_page.saturating_sub(1);
+            }
         }
-        if frame.key(KeyCode::Left)
-            || mouse_wheel().1 > 0.
-            || (frame.clicked(MouseButton::Left) && prev.contains(frame.pointer))
-        {
-            self.move_hint_page = self.move_hint_page.saturating_sub(1);
-        }
-        self.move_hint_page = self.move_hint_page.min(pages.len() - 1);
         let rows = &pages[self.move_hint_page];
-        let bottom = rows.last().map_or(340., |(_, r)| r.y + r.h).max(340.);
-        // Border, rows and hit testing share geometry. Height follows the actual
-        // step count; pagination bounds even the longest supported sequence.
-        let panel = Rect::new(sidebar_x(true, 574.), 208., 436., bottom - 208. + 46.);
-        let footer_y = bottom + 14.;
+        let mut panel = PLAN_DOCK;
+        if !multiple_pages {
+            panel.h = rows.last().map_or(299., |(_, r)| r.y + r.h + 10.) - panel.y;
+        }
         flush_labels();
-        draw_rectangle(
-            panel.x,
-            panel.y,
-            panel.w,
-            panel.h,
-            Color::new(0.04, 0.07, 0.12, 0.98),
-        );
-        outline(panel.x, panel.y, panel.w, panel.h, 2., SKYBLUE);
+        draw_rectangle(panel.x, panel.y, panel.w, panel.h, INK);
+        outline(panel.x, panel.y, panel.w, panel.h, 1., EDGE);
         let line = |text: &str, x: f32, y: f32, size: f32, color: Color| {
-            label(text, x, y, fit_size(text, size, 402.), color);
+            label(
+                text,
+                x,
+                y,
+                fit_size(text, size, panel.x + panel.w - 14. - x),
+                color,
+            );
         };
         line(
             tr_key(self.zh, "ui.hints.plans.title"),
-            sidebar_x(true, 584.),
-            232.,
-            19.,
-            GOLD,
+            panel.x + 12.,
+            panel.y + 22.,
+            18.,
+            WHITE,
         );
         line(
             tr_key(self.zh, "ui.hints.plans.description"),
-            sidebar_x(true, 584.),
-            253.,
+            panel.x + 12.,
+            panel.y + 42.,
             13.,
-            GRAY,
+            MUTED,
         );
+        let close = plan_close_rect();
+        let hovered = close.contains(frame.pointer);
+        if hovered {
+            draw_rectangle(close.x, close.y, close.w, close.h, HOVER);
+        }
+        let c = close.center();
+        let cross = if hovered { WHITE } else { MUTED };
+        draw_line(c.x - 5., c.y - 5., c.x + 5., c.y + 5., 2., cross);
+        draw_line(c.x + 5., c.y - 5., c.x - 5., c.y + 5., 2., cross);
+        let cost = |mana: i32, hp: i32| {
+            let mana = mana.to_string();
+            let hp = hp.to_string();
+            format_text(self.zh, "ui.hints.plans.cost", &[&mana, &hp])
+        };
+        let resources = |key, step: &crate::app::planning::PlanStep| {
+            format_text(
+                self.zh,
+                key,
+                &[
+                    &step.hp.to_string(),
+                    &step.mp.to_string(),
+                    &step.enemy_hp.to_string(),
+                    &step.enemy_mp.to_string(),
+                ],
+            )
+        };
         for &(i, rect) in rows {
-            let plan = &plans[i];
+            let plan = &ranked[i];
             let focused = rect.contains(frame.pointer);
             draw_rectangle(
                 rect.x,
                 rect.y,
                 rect.w,
                 rect.h,
-                Color::new(0.10, 0.17, 0.23, 1.),
+                if focused { HOVER } else { ROW },
             );
             outline(
                 rect.x,
@@ -392,23 +423,88 @@ impl Session {
                 rect.w,
                 rect.h,
                 1.,
-                if focused { GOLD } else { GRAY },
+                if focused { SKYBLUE } else { EDGE },
             );
-            let last = plan.steps.last().unwrap();
-            let mana: i32 = plan.steps.iter().map(|s| s.mana_cost).sum();
-            let blood: i32 = plan.steps.iter().map(|s| s.blood_cost).sum();
+            let end = plan.steps.last().unwrap();
+            for (row, (team, hp, mp)) in [
+                ("ui.shared.you", (self.hp, end.hp), (self.mp, end.mp)),
+                (
+                    "ui.shared.enemy",
+                    (self.enemy, end.enemy_hp),
+                    (self.enemy_mp, end.enemy_mp),
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let y = rect.y + 20. + row as f32 * 22.;
+                label(tr_key(self.zh, team), rect.x + 8., y, 14., WHITE);
+                let awakens = !self.awakened[row]
+                    && plan
+                        .end_state
+                        .as_ref()
+                        .is_some_and(|state| state.awakened[row]);
+                for (offset, tile, (before, after), awakens) in
+                    [(57., 1, hp, awakens), (162., 3, mp, false)]
+                {
+                    let x = rect.x + offset;
+                    draw_texture_ex(
+                        &self.tiles()[tile],
+                        x,
+                        y - 14.,
+                        WHITE,
+                        DrawTextureParams {
+                            dest_size: Some(vec2(17., 17.)),
+                            ..Default::default()
+                        },
+                    );
+                    if awakens {
+                        let change = format_text(
+                            self.zh,
+                            "ui.hints.plans.awakening_result",
+                            &[&after.to_string()],
+                        );
+                        label(&change, x + 21., y, fit_size(&change, 14., 82.), GOLD);
+                        continue;
+                    }
+                    let delta = after - before;
+                    let change = if delta == 0 {
+                        delta.to_string()
+                    } else {
+                        format!("{delta:+}")
+                    };
+                    let color = if delta == 0 {
+                        MUTED
+                    } else if (row == 0) == (delta > 0) {
+                        GREEN
+                    } else {
+                        ORANGE
+                    };
+                    label(&change, x + 21., y, fit_size(&change, 15., 37.), color);
+                    let result = format_text(
+                        self.zh,
+                        "ui.hints.plans.result_value",
+                        &[&after.to_string()],
+                    );
+                    label(&result, x + 60., y, fit_size(&result, 12., 46.), MUTED);
+                }
+            }
+            draw_line(
+                rect.x + 8.,
+                rect.y + 49.,
+                rect.x + rect.w - 8.,
+                rect.y + 49.,
+                1.,
+                EDGE,
+            );
+            let x = rect.x + 8.;
+            let multi_step = plan.steps.len() > 1;
             let title = format_text(
                 self.zh,
                 "ui.hints.plans.summary",
-                &[
-                    &(i + 1).to_string(),
-                    &format!("{:.1}", plan.score),
-                    &plan.damage.to_string(),
-                    &mana.to_string(),
-                    &blood.to_string(),
-                ],
+                &[&format!("{:.1}", plan.score), &plan.damage.to_string()],
             );
-            line(&title, rect.x + 7., rect.y + 19., 15., GOLD);
+            line(&title, x, rect.y + 63., 13., GOLD);
             for (n, step) in plan.steps.iter().enumerate() {
                 let action = match step.action {
                     crate::app::planning::PlanAction::Shoot(_, aim) => format_text(
@@ -452,76 +548,106 @@ impl Session {
                         }
                     }
                 };
-                let y = rect.y + 40. + n as f32 * 42.;
+                let y = rect.y + PLAN_STEP_Y + n as f32 * PLAN_STEP_GAP;
                 line(
-                    &format_text(
-                        self.zh,
-                        "ui.hints.plans.step",
-                        &[&(n + 1).to_string(), &action],
-                    ),
+                    &if plan.steps.len() == 1 {
+                        action
+                    } else {
+                        format_text(
+                            self.zh,
+                            "ui.hints.plans.step",
+                            &[&(n + 1).to_string(), &action],
+                        )
+                    },
                     rect.x + 7.,
                     y,
                     15.,
                     SKYBLUE,
                 );
-                let details = format_text(
-                    self.zh,
-                    "ui.hints.plans.step_resources",
-                    &[
-                        &step.mana_cost.to_string(),
-                        &step.blood_cost.to_string(),
-                        &step.hp.to_string(),
-                        &step.mp.to_string(),
-                        &step.enemy_hp.to_string(),
-                    ],
-                );
-                line(&details, rect.x + 7., y + 17., 12., WHITE);
+                if multi_step {
+                    if step.mana_cost != 0 || step.blood_cost != 0 {
+                        line(
+                            &cost(step.mana_cost, step.blood_cost),
+                            x + 10.,
+                            y + 14.,
+                            12.,
+                            MUTED,
+                        );
+                    }
+                    if n + 1 < plan.steps.len() {
+                        line(
+                            &resources("ui.hints.plans.step_resources", step),
+                            x + 10.,
+                            y + 29.,
+                            12.,
+                            MUTED,
+                        );
+                    }
+                }
             }
-            line(
-                &format_text(
+            let (mana, hp) = plan_cost(plan);
+            let end_y = rect.y + rect.h - 12.;
+            let total = if multi_step {
+                format_text(
                     self.zh,
-                    "ui.hints.plans.resources",
-                    &[
-                        &self.hp.to_string(),
-                        &last.hp.to_string(),
-                        &self.mp.to_string(),
-                        &last.mp.to_string(),
-                        &last.enemy_hp.to_string(),
-                    ],
-                ),
-                rect.x + 7.,
-                rect.y + rect.h - 9.,
-                13.,
-                LIGHTGRAY,
-            );
+                    "ui.hints.plans.total_cost",
+                    &[&mana.to_string(), &hp.to_string()],
+                )
+            } else {
+                cost(mana, hp)
+            };
+            line(&total, x, end_y, 13., MUTED);
         }
-        if plans.is_empty() {
+        if rows.is_empty() {
             line(
                 tr_key(self.zh, "ui.hints.plans.none"),
-                sidebar_x(true, 584.),
-                300.,
-                17.,
-                GOLD,
+                panel.x + 12.,
+                276.,
+                15.,
+                MUTED,
             );
         }
-        // Draw and click the footer at the same adaptive position.
-        let footer = format_text(
-            self.zh,
-            "ui.hints.plans.pages",
-            &[
-                &(self.move_hint_page + 1).to_string(),
-                &pages.len().to_string(),
-                &plans.len().to_string(),
-            ],
-        );
-        line(&footer, sidebar_x(true, 664.), footer_y + 12., 13., GOLD);
-        for (x, text) in [
-            (sidebar_x(true, 584.), tr_key(self.zh, "ui.shared.prev")),
-            (sidebar_x(true, 930.), tr_key(self.zh, "ui.shared.next")),
-        ] {
-            let r = Rect::new(x, footer_y - 4., 70., 24.);
-            outline(r.x, r.y, r.w, r.h, 1., SKYBLUE);
-            label(text, r.x + 5., r.y + 17., 13., WHITE);
+        if multiple_pages {
+            let footer = format_text(
+                self.zh,
+                "ui.hints.plans.pages",
+                &[
+                    &(self.move_hint_page + 1).to_string(),
+                    &pages.len().to_string(),
+                ],
+            );
+            label_centered(&footer, panel.x + panel.w / 2., prev.y + 24., 13., MUTED);
+            for (r, key, enabled) in [
+                (prev, "ui.shared.prev", self.move_hint_page > 0),
+                (
+                    next,
+                    "ui.shared.next",
+                    self.move_hint_page + 1 < pages.len(),
+                ),
+            ] {
+                let hovered = enabled && r.contains(frame.pointer);
+                draw_rectangle(
+                    r.x,
+                    r.y,
+                    r.w,
+                    r.h,
+                    if hovered {
+                        HOVER
+                    } else if enabled {
+                        ROW
+                    } else {
+                        INK
+                    },
+                );
+                outline(r.x, r.y, r.w, r.h, 1., if hovered { SKYBLUE } else { EDGE });
+                label_centered(
+                    tr_key(self.zh, key),
+                    r.x + r.w / 2.,
+                    r.y + 24.,
+                    13.,
+                    if enabled { WHITE } else { GRAY },
+                );
+            }
         }
     }
 }

@@ -73,7 +73,7 @@ pub fn active_handle(
         RuleEvent::SkillCost { skill, value } if *skill == Skill::EmberBlast => {
             // Nominal cost is the caster's current cap. Payment below spends all
             // current mana, so the displayed cost and the actual cost agree at full.
-            **value = mana_cap(ctx.hero, ctx.rules.awake);
+            **value = mana_cap_in(ctx.hero, ctx.rules);
         }
         RuleEvent::Payment {
             skill,
@@ -81,7 +81,7 @@ pub fn active_handle(
             allowed,
             ..
         } if skill.is_some_and(|skill| effective_skill(skill, ctx.rules) == Skill::EmberBlast) => {
-            let cap = mana_cap(ctx.hero, ctx.rules.awake);
+            let cap = mana_cap_in(ctx.hero, ctx.rules);
             let threshold = if ctx.rules.awake { cap * 80 / 100 } else { cap };
             **allowed = ctx.mp >= threshold;
             **blood = 0;
@@ -117,7 +117,7 @@ fn ai_utility(ctx: &EventContext, board: &Board, bonus: i32, swap_value: f32) ->
         bonus,
         ctx.rules,
     );
-    let full = ctx.mp >= mana_cap(ctx.hero, ctx.rules.awake);
+    let full = ctx.mp >= mana_cap_in(ctx.hero, ctx.rules);
     let board_value = (N * N) as i32 * 7 / 10;
     if preview.enemy_health_after <= 0 {
         // A guaranteed kill is always worth the nap.
@@ -158,8 +158,8 @@ pub fn status_handle(
             if !sound && !known.contains(&Passive::SleepRecovery) {
                 return;
             }
-            let healing = health_cap(ctx.hero, ctx.rules.awake) * if sound { 12 } else { 8 } / 100;
-            let mana = mana_cap(ctx.hero, ctx.rules.awake) * if sound { 20 } else { 15 } / 100;
+            let healing = health_cap_in(ctx.hero, ctx.rules) * if sound { 12 } else { 8 } / 100;
+            let mana = mana_cap_in(ctx.hero, ctx.rules) * if sound { 20 } else { 15 } / 100;
             batch.push(
                 Resource::Healing,
                 EventSide::Actor,

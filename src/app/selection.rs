@@ -36,12 +36,15 @@ impl Session {
             if !self.interface.opponent_step {
                 let roster = self.interface.hero_group.roster();
                 let old_page = self.character_page;
-                if frame.clicked(MouseButton::Left) && menu::page_rect(0).contains(frame.pointer) {
+                if frame.key(KeyCode::PageUp) {
                     self.character_page = self.character_page.saturating_sub(1);
-                }
-                if frame.clicked(MouseButton::Left) && menu::page_rect(1).contains(frame.pointer) {
+                } else if frame.key(KeyCode::PageDown) {
                     self.character_page =
                         (self.character_page + 1).min(menu::CHARACTER_PAGE_COUNT - 1);
+                } else if let Some(page) = (0..menu::CHARACTER_PAGE_COUNT).find(|&i| {
+                    frame.clicked(MouseButton::Left) && menu::page_rect(i).contains(frame.pointer)
+                }) {
+                    self.character_page = page;
                 }
                 if self.character_page != old_page {
                     // The awakening page lists different actives; preview the new list.
@@ -100,19 +103,21 @@ impl Session {
                     self.refresh_preview(0);
                     self.reveal_hero();
                 }
-                let skill_rects =
-                    menu::skill_rects(self.hero_id, self.character_page == 2, self.zh);
-                for (i, rect) in skill_rects.iter().enumerate() {
-                    if (frame.clicked(MouseButton::Left) && rect.contains(frame.pointer))
-                        || (i == 0 && frame.key(KeyCode::Key1))
-                        || (i == 1 && frame.key(KeyCode::Key2))
-                        || (i == 2 && frame.key(KeyCode::Key3))
-                    {
-                        self.refresh_preview(i);
+                if self.character_page != menu::CHARACTER_PAGE_COUNT - 1 {
+                    let skill_rects =
+                        menu::skill_rects(self.hero_id, self.character_page == 2, self.zh);
+                    let shortcuts = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3];
+                    for (i, rect) in skill_rects.iter().enumerate() {
+                        if (frame.clicked(MouseButton::Left) && rect.contains(frame.pointer))
+                            || shortcuts.get(i).is_some_and(|&key| frame.key(key))
+                        {
+                            self.refresh_preview(i);
+                        }
                     }
                 }
             }
             let next = frame.key(KeyCode::Enter)
+                || frame.key(KeyCode::KpEnter)
                 || (frame.clicked(MouseButton::Left) && menu::start_rect().contains(frame.pointer));
             let start_battle = self.interface.opponent_step && next;
             if self.interface.opponent_step {
@@ -204,7 +209,7 @@ impl Session {
                 );
             }
             if self.choosing {
-                clear_background(Color::from_rgba(25, 27, 38, 255));
+                clear_background(UI_CANVAS);
                 set_camera(&frame.cam);
                 if self.interface.opponent_step {
                     self.interface.draw_opponents(
@@ -235,10 +240,14 @@ impl Session {
                         self.awake_textures[0].as_ref(),
                     );
                 }
+                if !self.interface.opponent_step {
+                    self.draw_roguelike_entry(frame);
+                }
                 self.interface
                     .draw_top(true, self.muted, self.paused, frame.pointer, self.zh);
                 self.interface
                     .draw_panel(self.zh, self.muted, self.tiles(), frame.pointer);
+                self.draw_rogue_dialog(frame.pointer);
                 self.console.draw();
                 flush_labels();
                 set_default_camera();

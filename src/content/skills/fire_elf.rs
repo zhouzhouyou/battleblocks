@@ -11,7 +11,16 @@ pub(super) fn cast(skill: Skill, ctx: &EventContext) -> Effect {
     effect.cells = (0..N).flat_map(|y| (0..N).map(move |x| (x, y))).collect();
     effect.reward = false;
     let mut damage = ctx.mp * 110 / 100 + 25;
-    if ctx.rules.awake && ctx.mp >= mana_cap(ctx.hero, true) {
+    if ctx.rules.awake
+        && ctx.mp
+            >= mana_cap_in(
+                ctx.hero,
+                Rules {
+                    awake: true,
+                    ..ctx.rules
+                },
+            )
+    {
         damage = damage * 115 / 100;
     }
     effect.damage = damage;

@@ -6,6 +6,7 @@ pub enum Panel {
     Help,
 }
 /// Window sizes offered in settings; the game opens in the larger one.
+pub const BATTLE_SPEEDS: [f64; 3] = [1., 4., 12.];
 pub const WINDOW_SIZES: [(i32, i32); 2] = [(1184, 720), (1480, 900)];
 /// Keep the board and modal center stable while adding operating space beside it.
 pub const SIDE_GAP: f32 = 80.;
@@ -56,6 +57,7 @@ pub struct Ui {
     fullscreen: bool,
     // Index into WINDOW_SIZES.
     window: usize,
+    pub battle_speed: usize,
     pub volume: u32,
     channel_volume: [u32; 3],
     channel_enabled: [bool; 3],
@@ -75,6 +77,7 @@ impl Default for Ui {
             settings_tab: 0,
             fullscreen: false,
             window: 1,
+            battle_speed: 0,
             volume: 100,
             channel_volume: [100; 3],
             channel_enabled: [true; 3],
@@ -88,13 +91,13 @@ fn frame(r: Rect, hovered: bool) {
         r.y,
         r.w,
         r.h,
-        if hovered {
-            Color::from_rgba(61, 76, 98, 255)
-        } else {
-            Color::from_rgba(39, 47, 64, 255)
-        },
+        if hovered { UI_HOVER } else { UI_SURFACE },
     );
-    outline(r.x, r.y, r.w, r.h, 1., GRAY);
+    outline(r.x, r.y, r.w, r.h, 1., UI_EDGE);
+}
+fn battle_speed_rect(index: usize) -> Rect {
+    let row = settings_row(1);
+    Rect::new(438. + index as f32 * 100., row.y + 8., 94., 32.)
 }
 fn button(r: Rect, text: &str, pointer: Vec2) {
     frame(r, r.contains(pointer));
@@ -103,7 +106,7 @@ fn button(r: Rect, text: &str, pointer: Vec2) {
 /// Selection tabs share geometry between drawing and hit testing on both pages.
 pub fn group_tab_rect(opponents: bool, index: usize) -> Rect {
     if opponents {
-        Rect::new(230. + index as f32 * 288., 164., 276., 44.)
+        Rect::new(230. + index as f32 * 288., 112., 276., 44.)
     } else {
         Rect::new(24. + index as f32 * 120., 112., 112., 44.)
     }
@@ -115,17 +118,21 @@ pub fn draw_group_tabs(opponents: bool, selected: content::HeroGroup, zh: bool, 
             content::HeroGroup::New => "ui.selection.new",
             content::HeroGroup::Legacy => "ui.selection.legacy",
         };
-        let text = format!("{} ({})", tr_key(zh, key), group.roster().len());
+        let text = format_text(
+            zh,
+            "ui.selection.group_size",
+            &[tr_key(zh, key), &group.roster().len().to_string()],
+        );
         frame(r, r.contains(pointer));
         if group == selected {
-            outline(r.x, r.y, r.w, r.h, 2., GOLD);
+            outline(r.x, r.y, r.w, r.h, 2., UI_FOCUS);
         }
         label_centered(
             &text,
             r.x + r.w / 2.,
             r.y + 29.,
             fit_size(&text, 18., r.w - 12.),
-            if group == selected { GOLD } else { WHITE },
+            if group == selected { UI_FOCUS } else { WHITE },
         );
     }
 }
@@ -245,6 +252,14 @@ impl Ui {
             if previous && Rect::new(758., 119., 42., 38.).contains(pointer) {
                 self.panel = None;
                 return true;
+            }
+            if self.panel == Some(Panel::Settings) && self.settings_tab == 0 {
+                for i in 0..BATTLE_SPEEDS.len() {
+                    if battle_speed_rect(i).contains(pointer) {
+                        self.battle_speed = i;
+                        return true;
+                    }
+                }
             }
             if self.panel == Some(Panel::Settings) && self.settings_tab < 2 {
                 // Toggle rows: clicking a choice selects it, clicking elsewhere on the
@@ -425,25 +440,18 @@ impl Ui {
             GOLD,
         );
         label(
-            &format!(
-                "{}：{}",
-                tr_key(zh, "ui.screen.draw_opponents.your_hero"),
-                if zh { HEROES[hero].zh } else { HEROES[hero].en }
+            &format_text(
+                zh,
+                "ui.screen.draw_opponents.your_hero",
+                &[if zh { HEROES[hero].zh } else { HEROES[hero].en }],
             ),
             26.,
             90.,
             22.,
             LIGHTGRAY,
         );
-        // Centered over the column of the back button below.
-        let back = back_rect();
-        label_centered(
-            tr_key(zh, "ui.screen.draw_opponents.ai_difficulty"),
-            back.x + back.w / 2.,
-            140.,
-            24.,
-            WHITE,
-        );
+        let difficulty_title = tr_key(zh, "ui.screen.draw_opponents.ai_difficulty");
+        label(difficulty_title, 24., 142., 22., WHITE);
         let depth_labels = [
             tr_key(zh, "ui.screen.draw_opponents.depth_beginner"),
             tr_key(zh, "ui.screen.draw_opponents.depth_standard"),
@@ -460,24 +468,34 @@ impl Ui {
             let r = difficulty_rect(i);
             frame(r, r.contains(pointer));
             if i == difficulty {
-                outline(r.x, r.y, r.w, r.h, 2., GOLD);
+                outline(r.x, r.y, r.w, r.h, 2., UI_FOCUS);
             }
-            label_centered(name, r.x + r.w / 2., r.y + 23., 19., WHITE);
-            let depth = depth_labels[i];
-            label_centered(
-                depth,
-                r.x + r.w / 2.,
-                r.y + 36.,
-                fit_size(depth, 11., r.w - 16.),
-                LIGHTGRAY,
+            label(
+                name,
+                r.x + 12.,
+                r.y + 28.,
+                20.,
+                if i == difficulty { UI_FOCUS } else { WHITE },
             );
+            for (line, text) in wrap_label_text(depth_labels[i], 15., r.w - 24.)
+                .iter()
+                .enumerate()
+            {
+                label(
+                    text,
+                    r.x + 12.,
+                    r.y + 50. + line as f32 * 19.,
+                    15.,
+                    LIGHTGRAY,
+                );
+            }
         }
         draw_group_tabs(true, self.opponent_group, zh, pointer);
         label(
-            tr_key(zh, "ui.selection.group_hint"),
+            tr_key(zh, "ui.selection.opponent_keys"),
             230.,
-            616.,
-            18.,
+            598.,
+            15.,
             LIGHTGRAY,
         );
         // Only fully visible grid rows are drawn and clickable, so the last row can
@@ -496,7 +514,7 @@ impl Ui {
                     self.opponent == Some(roster[i - 1])
                 };
                 if selected {
-                    outline(r.x, r.y, r.w, r.h, 2., GOLD);
+                    outline(r.x, r.y, r.w, r.h, 2., UI_FOCUS);
                 }
                 if i == 0 {
                     label(
@@ -504,7 +522,7 @@ impl Ui {
                         r.x + 14.,
                         r.y + 32.,
                         24.,
-                        GOLD,
+                        if selected { UI_FOCUS } else { WHITE },
                     );
                     label(
                         tr_key(zh, "ui.selection.random_in_group"),
@@ -522,21 +540,16 @@ impl Ui {
                         Rect::new(r.x + 8., r.y + 12., 40., 48.),
                         WHITE,
                     );
+                    let name = if zh { h.zh } else { h.en };
                     label(
-                        if zh { h.zh } else { h.en },
+                        name,
                         r.x + 58.,
                         r.y + 28.,
-                        22.,
-                        WHITE,
+                        fit_size(name, 22., r.w - 70.),
+                        if selected { UI_FOCUS } else { WHITE },
                     );
                     label(
-                        &format!(
-                            "{} {}  {} {}",
-                            tr_key(zh, "ui.shared.hp"),
-                            h.hp,
-                            tr_key(zh, "ui.shared.mp"),
-                            crate::content::mana_cap(id, false)
-                        ),
+                        &hero_resources(id, zh),
                         r.x + 58.,
                         r.y + 51.,
                         17.,
@@ -551,8 +564,8 @@ impl Ui {
                     label(
                         &skills,
                         r.x + 8.,
-                        r.y + 68.,
-                        fit_size(&skills, if zh { 16. } else { 13. }, r.w - 16.),
+                        r.y + 75.,
+                        fit_size(&skills, 16., r.w - 16.),
                         SKYBLUE,
                     );
                 }
@@ -567,38 +580,54 @@ impl Ui {
                     .then(|| roster[i - 1])
             })
             .or(self.opponent);
-        if let Some(id) = focus {
-            label(
-                if zh { HEROES[id].zh } else { HEROES[id].en },
-                24.,
-                218.,
-                22.,
-                GOLD,
-            );
+        let preview = Rect::new(814., 168., 186., 390.);
+        let x = preview.x + 12.;
+        let width = preview.w - 24.;
+        draw_rectangle(preview.x, preview.y, preview.w, preview.h, UI_SURFACE);
+        outline(preview.x, preview.y, preview.w, preview.h, 1., UI_EDGE);
+        label(
+            tr_key(zh, "ui.selection.detail.awakening"),
+            x,
+            preview.y + 29.,
+            20.,
+            GOLD,
+        );
+        let (text, top) = if let Some(id) = focus {
+            let name = if zh { HEROES[id].zh } else { HEROES[id].en };
+            label(name, x, preview.y + 64., fit_size(name, 18., width), WHITE);
             let line = content::awakening_line(id).to_string();
             let threshold = content::AWAKENING_LINES[id].to_string();
             let cap = content::health_cap(id, true).to_string();
             let cap_percent = content::AWAKENING_CAPS[id].to_string();
-            let effect = content::awakening_effect(id, zh);
-            let text = crate::format_text(
-                zh,
-                "hero.opponent_awakening_preview",
-                &[&line, &threshold, &cap, &cap_percent, effect],
+            let trigger = format_text(zh, "hero.hp_awaken_trigger", &[&line, &threshold]);
+            let new_cap = format_text(zh, "hero.hp_new_cap", &[&cap, &cap_percent]);
+            label(
+                &trigger,
+                x,
+                preview.y + 94.,
+                fit_size(&trigger, 15., width),
+                GOLD,
             );
-            for (i, line) in wrap_preview_text(&text, 12.).iter().enumerate() {
-                label(line, 24., 251. + i as f32 * 22., 15., LIGHTGRAY);
-            }
+            label(
+                &new_cap,
+                x,
+                preview.y + 116.,
+                fit_size(&new_cap, 15., width),
+                SKYBLUE,
+            );
+            (content::awakening_effect(id, zh), preview.y + 151.)
+        } else {
+            (tr_key(zh, "ui.selection.opponent_preview"), preview.y + 63.)
+        };
+        for (i, line) in wrap_label_text(text, 15., width).iter().enumerate() {
+            label(line, x, top + i as f32 * 20., 15., LIGHTGRAY);
         }
         button(
             back_rect(),
             tr_key(zh, "ui.screen.draw_opponents.back_choose_hero"),
             pointer,
         );
-        button(
-            menu::start_rect(),
-            tr_key(zh, "ui.screen.draw_opponents.enter_start_battle"),
-            pointer,
-        );
+        menu::draw_start(zh, "ui.screen.draw_opponents.enter_start_battle", pointer);
     }
     pub fn draw_panel(&self, zh: bool, muted: bool, tiles: &[Texture2D; 7], pointer: Vec2) {
         let Some(panel) = self.panel else { return };
@@ -889,6 +918,34 @@ impl Ui {
                         }
                     }
                 }
+                if self.settings_tab == 0 {
+                    let r = settings_row(1);
+                    frame(r, false);
+                    let text = tr_key(zh, "settings.battle_speed");
+                    label(text, r.x + 12., r.y + 31., fit_size(text, 21., 190.), WHITE);
+                    for (i, key) in ["build.speed1", "build.speed4", "build.speed12"]
+                        .iter()
+                        .enumerate()
+                    {
+                        let option = battle_speed_rect(i);
+                        frame(option, self.battle_speed == i);
+                        label_centered(
+                            tr_key(zh, key),
+                            option.x + option.w / 2.,
+                            option.y + 22.,
+                            16.,
+                            if self.battle_speed == i { GOLD } else { WHITE },
+                        );
+                    }
+                    let note = tr_key(zh, "settings.battle_speed_help");
+                    label(
+                        note,
+                        PANEL_LEFT,
+                        350.,
+                        fit_size(note, 17., PANEL_INNER),
+                        LIGHTGRAY,
+                    );
+                }
             }
             Panel::Help => {
                 let names = [
@@ -1026,15 +1083,15 @@ pub fn opponent_row_count(roster_len: usize) -> usize {
     (roster_len + 1).div_ceil(2)
 }
 pub fn opponent_list_rect() -> Rect {
-    Rect::new(230., 220., 564., 88. * OPPONENT_VISIBLE_ROWS as f32)
+    Rect::new(230., 168., 564., 100. * OPPONENT_VISIBLE_ROWS as f32)
 }
 /// Grid cell for an on-screen row and column, independent of the scroll offset.
 pub fn opponent_rect(row: usize, column: usize) -> Rect {
     Rect::new(
         230. + column as f32 * 288.,
-        220. + row as f32 * 88.,
+        168. + row as f32 * 100.,
         276.,
-        80.,
+        90.,
     )
 }
 
@@ -1045,7 +1102,7 @@ pub fn pause_rect(i: usize) -> Rect {
 pub fn pause_difficulty_rect() -> Rect {
     Rect::new(322., 242., 380., 20.)
 }
-pub fn draw_pause(zh: bool, difficulty: usize, pointer: Vec2) {
+pub fn draw_pause(zh: bool, difficulty: usize, campaign: bool, pointer: Vec2) {
     flush_labels();
     draw_rectangle(
         CANVAS.x,
@@ -1082,10 +1139,15 @@ pub fn draw_pause(zh: bool, difficulty: usize, pointer: Vec2) {
         fit_size(&difficulty_text, 16., difficulty_rect.w),
         LIGHTGRAY,
     );
+    let restart = if campaign {
+        "rogue.restart"
+    } else {
+        "ui.screen.draw_pause.restart_battle"
+    };
     for (i, text) in [
         tr_key(zh, "ui.screen.draw_pause.continue"),
         tr_key(zh, "ui.screen.draw_pause.abandon_return_to_main_menu"),
-        tr_key(zh, "ui.screen.draw_pause.restart_battle"),
+        tr_key(zh, restart),
         tr_key(zh, "ui.screen.draw_pause.settings_menu"),
     ]
     .iter()
@@ -1111,16 +1173,42 @@ pub fn draw_game_over_buttons(zh: bool, pointer: Vec2) {
 }
 
 pub fn back_rect() -> Rect {
-    Rect::new(24., 651., 232., 48.)
+    Rect::new(24., 651., 184., 48.)
 }
 
 pub fn difficulty_rect(i: usize) -> Rect {
-    Rect::new(230. + i as f32 * 194., 112., 180., 40.)
+    Rect::new(24., 168. + i as f32 * 96., 184., 86.)
+}
+
+pub fn hero_resources(id: usize, zh: bool) -> String {
+    format_text(
+        zh,
+        "ui.selection.hero_resources",
+        &[
+            &HEROES[id].hp.to_string(),
+            &content::mana_cap(id, false).to_string(),
+        ],
+    )
 }
 
 #[cfg(test)]
 mod sound_settings_tests {
     use super::*;
+    #[test]
+    fn battle_speed_settings_fit_the_general_page_and_have_distinct_hit_boxes() {
+        let ui = Ui::default();
+        assert_eq!(ui.battle_speed, 0);
+        assert_eq!(BATTLE_SPEEDS, [1., 4., 12.]);
+        for i in 0..BATTLE_SPEEDS.len() {
+            let r = battle_speed_rect(i);
+            assert!(r.x >= PANEL_LEFT && r.right() <= PANEL_LEFT + PANEL_INNER);
+            assert!(settings_row(1).contains(r.center()));
+            assert!(r.right() <= settings_row(1).right() - 12.);
+            for j in 0..BATTLE_SPEEDS.len() {
+                assert_eq!(battle_speed_rect(j).contains(r.center()), i == j);
+            }
+        }
+    }
     #[test]
     fn settings_tabs_fill_the_panel_independently_of_help_tabs() {
         let first = panel_tab_rect(0, SETTINGS_TAB_COUNT);

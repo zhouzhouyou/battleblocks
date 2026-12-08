@@ -86,6 +86,14 @@ python tools/benchmark_balance.py --training .local/analysis/evaluation-runs/tra
 
 验证按 [构建与验证](BUILDING.md#验证选择) 选择。统计、调度与缓存修改运行 `python tools/test_balance.py`；真实进程协议、CLI 集成修改再运行 `python tools/check_balance.py`。Rust 战斗规则变化才增加相关 Rust 与 headless 回归。
 
+## 悬赏之路
+
+悬赏之路的整轮通关测试以热力 0、空构筑开局。每层优先在低于 55% 生命时选择事件，否则在买得起强化时选择商店，其余情况打悬赏。双方使用默认战斗 AI，玩家按正式自动用药规则使用药水。实弹与爆破两套选牌偏好共用一批 24 个固定种子，各自的通关率须在 30%～60% 之间，模拟中断会使测试失败。可通过 `BATTLEBLOCKS_ROGUE_FIRST_SEED` 指定独立种子批次复验。
+
+```sh
+cargo test --locked --release --bin battleblocks rogue_autoplay_samples_clear_rate -- --ignored --nocapture
+```
+
 ## 参考
 
 - [Bradley–Terry 模型、顺序优势与残差诊断](https://www.jstatsoft.org/article/view/09)

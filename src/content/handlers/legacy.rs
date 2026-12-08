@@ -45,7 +45,7 @@ pub fn handle(
             _ => return,
         },
         RuleEvent::ClearBatch { batch } => match p {
-            Passive::ArcaneConversion if ctx.mp < mana_cap(ctx.hero, ctx.rules.awake) => {
+            Passive::ArcaneConversion if ctx.mp < mana_cap_in(ctx.hero, ctx.rules) => {
                 let amount = batch.total(Resource::Healing, EventSide::Actor) / 2;
                 if amount == 0 {
                     return;
@@ -62,7 +62,7 @@ pub fn handle(
             }
             Passive::Recycling => {
                 let amount = (ctx.hp + batch.total(Resource::Healing, EventSide::Actor)
-                    - health_cap(ctx.hero, ctx.rules.awake))
+                    - health_cap_in(ctx.hero, ctx.rules))
                 .max(0)
                     / 2;
                 if amount == 0 {

@@ -141,6 +141,7 @@ pub(super) struct PlanStep {
     pub hp: i32,
     pub mp: i32,
     pub enemy_hp: i32,
+    pub enemy_mp: i32,
     pub name: String,
 }
 
@@ -166,6 +167,10 @@ pub(super) fn plan_key(mut state: debug::Snapshot) -> String {
     state.deadline = 0.;
     state.enemy_clock = 0.;
     state.charge_remaining = 0.;
+    // Plans contain board/skill actions, never potion use. The simulation has no
+    // campaign inventory; potion effects are already represented by HP/MP and
+    // cooldowns, which remain in this key and still invalidate stale plans.
+    state.rogue_potions = None;
     format!("{}:{:?}", state.json(), state.new_role_states)
 }
 
@@ -484,6 +489,7 @@ impl Session {
             hp: self.hp,
             mp: self.mp,
             enemy_hp: self.enemy,
+            enemy_mp: self.enemy_mp,
         })
     }
 
@@ -687,6 +693,14 @@ impl Session {
     /// Both native AI and unattended player AI execute the first action of the
     /// highest ranked plan for the selected depth. Beginner has no plan at all.
     pub(super) fn best_ai_action(&mut self, side: bool) -> Option<PlanAction> {
+        if self.rogue.is_some() {
+            return self
+                .ranked_ai_plans(side)
+                .first()?
+                .steps
+                .first()
+                .map(|step| step.action);
+        }
         let policy = SearchPolicy::for_level_with(self.difficulty, self.interface.ai_experiment);
         if policy.depth == 0 {
             return None;
@@ -712,7 +726,7 @@ impl Session {
         state
     }
 
-    fn ai_snapshot(&self, side: bool) -> debug::Snapshot {
+    pub(super) fn ai_snapshot(&self, side: bool) -> debug::Snapshot {
         let mut state = self.snapshot();
         if side {
             state.perspective_reversed = !state.perspective_reversed;
@@ -921,7 +935,10 @@ mod tests {
                 assert_eq!(best.steps[0].mana_cost, if awake { 15 } else { 25 });
                 for step in &best.steps {
                     assert!(s.simulate_plan_step(step.action).is_some());
-                    assert_eq!((s.hp, s.mp, s.enemy), (step.hp, step.mp, step.enemy_hp));
+                    assert_eq!(
+                        (s.hp, s.mp, s.enemy, s.enemy_mp),
+                        (step.hp, step.mp, step.enemy_hp, step.enemy_mp)
+                    );
                 }
                 assert_eq!(
                     best.score,
@@ -977,7 +994,10 @@ mod tests {
             s.restore(before.clone());
             for step in &plan.steps {
                 assert!(s.simulate_plan_step(step.action).is_some());
-                assert_eq!((s.hp, s.mp, s.enemy), (step.hp, step.mp, step.enemy_hp));
+                assert_eq!(
+                    (s.hp, s.mp, s.enemy, s.enemy_mp),
+                    (step.hp, step.mp, step.enemy_hp, step.enemy_mp)
+                );
             }
             assert!(s.action_done);
         }

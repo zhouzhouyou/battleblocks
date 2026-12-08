@@ -9,6 +9,8 @@ mod headless;
 mod hints;
 mod planning;
 mod projectile;
+mod rogue_save;
+mod roguelike;
 pub(crate) use headless::BatchOutcome;
 mod lifecycle;
 mod resolution;
@@ -17,6 +19,14 @@ mod turn;
 mod view;
 
 pub(crate) struct Session {
+    rogue: Option<content::roguelike::Run>,
+    saved_rogue: Option<content::roguelike::Run>,
+    rogue_save_text: Option<String>,
+    rogue_save_failed: bool,
+    rogue_heat: u8,
+    rogue_upgrade: Option<roguelike::UpgradeReveal>,
+    rogue_dialog: Option<roguelike::RogueDialog>,
+    rogue_build_tab: usize,
     rendering: bool,
     defeat: Option<Texture2D>,
     zh: bool,
@@ -110,6 +120,7 @@ struct Frame {
     cam: Camera2D,
     pointer: Vec2,
     was_console_open: bool,
+    plan_hint_toggle: bool,
     command_move: Option<Move>,
     command_skill: Option<content::Skill>,
     command_target: Option<(usize, usize)>,
@@ -136,6 +147,7 @@ impl Frame {
             cam,
             pointer,
             was_console_open: false,
+            plan_hint_toggle: hints::plan_hint_shortcut(),
             command_move: None,
             command_skill: None,
             command_target: None,
@@ -158,6 +170,7 @@ impl Frame {
             },
             pointer: vec2(-1., -1.),
             was_console_open: false,
+            plan_hint_toggle: false,
             command_move: None,
             command_skill: None,
             command_target: None,
@@ -331,6 +344,14 @@ impl Session {
         let round = 1u32;
 
         let mut session = Self {
+            rogue: None,
+            saved_rogue: None,
+            rogue_save_text: None,
+            rogue_save_failed: false,
+            rogue_upgrade: None,
+            rogue_dialog: None,
+            rogue_build_tab: 0,
+            rogue_heat: 0,
             rendering,
             defeat,
             zh,
@@ -410,6 +431,11 @@ impl Session {
         };
         if rendering && !choosing {
             session.prefetch_battle_effects();
+        }
+        if rendering {
+            session.saved_rogue =
+                rogue_save::read().and_then(|text| content::roguelike::Run::from_save(&text));
+            session.rogue_heat = rogue_save::read_heat().min(5);
         }
         session
     }
@@ -552,7 +578,26 @@ impl Session {
     fn enter_selection(&mut self) {
         if self.rendering {
             crate::slingshot_art::release();
+            self.saved_rogue = self
+                .rogue
+                .as_ref()
+                .filter(|run| {
+                    !matches!(
+                        run.phase,
+                        content::roguelike::Phase::Battle
+                            | content::roguelike::Phase::Victory
+                            | content::roguelike::Phase::Defeat
+                    )
+                })
+                .cloned()
+                .or_else(|| self.saved_rogue.take())
+                .or_else(|| {
+                    rogue_save::read().and_then(|text| content::roguelike::Run::from_save(&text))
+                });
         }
+        self.rogue = None;
+        self.rogue_upgrade = None;
+        self.rogue_dialog = None;
         self.choosing = true;
         self.interface.opponent_step = false;
         self.targeting = None;
@@ -601,6 +646,8 @@ impl Session {
     }
     fn rules(&self, side: bool) -> content::Rules {
         content::Rules {
+            construction: self.new_role_states[side as usize].construction,
+            opponent_construction: self.new_role_states[(!side) as usize].construction,
             projectile_aim: if side { None } else { self.projectile_aim },
             board_mechanics: self.board_mechanics,
             actor_enemy: side,
@@ -702,11 +749,12 @@ impl Session {
     }
     fn damage(&mut self, amount: i32, side: bool, cause: &str) -> content::DamageResult {
         let old = self.snapshot();
-        let result = content::take_damage(
+        let result = content::take_damage_in(
             if side { self.enemy_id } else { self.hero_id },
             if side { &mut self.enemy } else { &mut self.hp },
             &mut self.awakened[side as usize],
             amount,
+            self.new_role_states[side as usize].construction,
         );
         if result.awakened {
             self.refresh_copy(side);
@@ -714,8 +762,20 @@ impl Session {
             self.presentation.awakening(
                 side,
                 if side { old.enemy_hp } else { old.hp },
-                content::health_cap(id, false),
-                content::health_cap(id, true),
+                content::health_cap_in(
+                    id,
+                    content::Rules {
+                        awake: false,
+                        ..self.rules(side)
+                    },
+                ),
+                content::health_cap_in(
+                    id,
+                    content::Rules {
+                        awake: true,
+                        ..self.rules(side)
+                    },
+                ),
                 result.restored,
             );
             self.console.event(
@@ -726,7 +786,13 @@ impl Session {
                     id,
                     result.damage,
                     result.restored,
-                    content::health_cap(id, true),
+                    content::health_cap_in(
+                        id,
+                        content::Rules {
+                            awake: true,
+                            ..self.rules(side)
+                        }
+                    ),
                     cause
                 ),
                 &old,
@@ -822,6 +888,7 @@ impl Session {
     }
     fn snapshot(&self) -> debug::Snapshot {
         debug::Snapshot {
+            rogue_potions: self.rogue.as_ref().map(|r| r.potions),
             cooldowns: self.cooldowns.clone(),
             new_role_states: self.new_role_states.clone(),
             awakened: self.awakened,
@@ -873,6 +940,9 @@ impl Session {
         self.hint_cache = None;
         self.plan_cache = None;
         self.hint_queue.clear();
+        if let (Some(run), Some(potions)) = (&mut self.rogue, state.rogue_potions) {
+            run.potions = potions;
+        }
         self.awakened = state.awakened;
         self.cooldowns = state.cooldowns;
         self.new_role_states = state.new_role_states;
@@ -967,15 +1037,22 @@ impl Session {
     }
     pub(crate) fn frame(&mut self) {
         let mut frame = Frame::new();
-        if !self.console_input(&mut frame) {
+        if self.rogue_dialog.is_none() && !self.console_input(&mut frame) {
             return;
         }
         self.controls(&mut frame);
+        if self.roguelike_frame(&mut frame) {
+            self.save_rogue_if_needed();
+            return;
+        }
+        frame.dt = self.battle_dt(frame.dt);
         if self.menu(&frame) {
             return;
         }
         self.ensure_battle_resources();
-        self.tick(&mut frame);
+        if self.rogue_dialog.is_none() {
+            self.tick(&mut frame);
+        }
         self.draw(&frame);
     }
 }

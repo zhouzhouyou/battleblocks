@@ -60,6 +60,7 @@ impl Session {
         if active {
             self.advance_turn(frame);
             if self.hp > 0 && self.enemy > 0 {
+                self.roguelike_auto(frame);
                 self.drive_hint_queue(frame);
                 let cast = self.choose_cast(frame);
                 let cast_this_frame = self.cast_skill(frame, cast, false);
@@ -76,6 +77,9 @@ impl Session {
             }
         }
 
+        self.finish_battle_if_decided();
+    }
+    pub(super) fn finish_battle_if_decided(&mut self) {
         if (self.hp == 0 || self.enemy == 0) && !self.game_over_logged {
             self.console.event(
                 "battle_end",
