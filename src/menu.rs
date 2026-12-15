@@ -93,16 +93,31 @@ const PROFILE_MP_BAR: Rect = Rect::new(304., 550., 204., 10.);
 
 const SKILL_X: f32 = 548.;
 const SKILL_Y: f32 = 136.;
-const SKILL_W: f32 = 452.;
+pub(crate) const SKILL_W: f32 = 452.;
 const SKILL_MIN_H: f32 = 88.;
 const SKILL_GAP: f32 = 6.;
 const SKILL_BOTTOM: f32 = 414.;
+pub(crate) const SKILL_ICON_X: f32 = 12.;
+pub(crate) const SKILL_ICON_SIZE: f32 = 28.;
+pub(crate) const SKILL_TEXT_X: f32 = 50.;
+pub(crate) const SKILL_RIGHT_PAD: f32 = 14.;
+pub(crate) const SKILL_DESCRIPTION_WIDTH: f32 =
+    SKILL_W - SKILL_TEXT_X - SKILL_RIGHT_PAD;
+
+pub(crate) const PASSIVE_ICON_X: f32 = 304.;
+pub(crate) const PASSIVE_ICON_SIZE: f32 = 22.;
+pub(crate) const PASSIVE_TEXT_X: f32 = 334.;
+pub(crate) const PASSIVE_TEXT_WIDTH: f32 = 190.;
+pub(crate) const PASSIVE_START_Y: f32 = 378.;
+pub(crate) const PASSIVE_LINE_STEP: f32 = 18.;
+pub(crate) const PASSIVE_ITEM_GAP: f32 = 14.;
+const PASSIVE_BASELINE: f32 = 43.;
 
 fn skill_description_lines(skill: content::Skill, awake: bool, zh: bool) -> Vec<String> {
     wrap_label_text(
         content::skill_description(skill, awake, zh),
         16.,
-        SKILL_W - 28.,
+        SKILL_DESCRIPTION_WIDTH,
     )
 }
 
@@ -114,9 +129,11 @@ fn skill_max_lines(rect: Rect) -> usize {
 /// the original 88px; a card with four or more lines grows instead of spilling.
 pub fn skill_rects(hero: usize, awake: bool, zh: bool) -> Vec<Rect> {
     let mut rects = Vec::new();
+    let mut line_counts = Vec::new();
     let mut y = SKILL_Y;
     for skill in content::skills(hero, awake) {
         let lines = skill_description_lines(*skill, awake, zh).len();
+        line_counts.push(lines);
         let height = if lines > 3 {
             (49. + lines as f32 * 17. + SKILL_GAP).max(SKILL_MIN_H)
         } else {
@@ -126,16 +143,32 @@ pub fn skill_rects(hero: usize, awake: bool, zh: bool) -> Vec<Rect> {
         y += height + SKILL_GAP;
     }
     // Future multi-skill descriptions may not all fit. Equalize rather than
-    // overlapping; the draw pass truncates to each card's visible line count.
+    // overlapping. Before equalizing (which can hide a line), retry with a
+    // compact bottom padding when that keeps every advertised line visible.
     if !rects.is_empty() && y - SKILL_GAP > SKILL_BOTTOM {
-        let count = rects.len();
-        let equal =
-            ((SKILL_BOTTOM - SKILL_Y - SKILL_GAP * (count - 1) as f32) / count as f32).max(70.);
-        let mut y = SKILL_Y;
-        for rect in &mut rects {
-            rect.y = y;
-            rect.h = equal;
-            y += equal + SKILL_GAP;
+        let gap = 5.;
+        let compact: Vec<f32> = line_counts
+            .iter()
+            .map(|&lines| 49. + lines.saturating_sub(1) as f32 * 17. + 16.)
+            .collect();
+        let total = compact.iter().sum::<f32>() + gap * (compact.len() - 1) as f32;
+        if total <= SKILL_BOTTOM - SKILL_Y {
+            let mut y = SKILL_Y;
+            for (rect, height) in rects.iter_mut().zip(compact) {
+                rect.y = y;
+                rect.h = height;
+                y += height + gap;
+            }
+        } else {
+            let count = rects.len();
+            let equal =
+                ((SKILL_BOTTOM - SKILL_Y - SKILL_GAP * (count - 1) as f32) / count as f32).max(70.);
+            let mut y = SKILL_Y;
+            for rect in &mut rects {
+                rect.y = y;
+                rect.h = equal;
+                y += equal + SKILL_GAP;
+            }
         }
     }
     rects
@@ -625,7 +658,7 @@ pub fn draw(
             if i == preview.skill {
                 outline(r.x, r.y, r.w, r.h, 2., UI_FOCUS);
             }
-            icons::draw(*skill, r.x + 12., r.y + 8., 28.);
+            icons::draw(*skill, r.x + SKILL_ICON_X, r.y + 8., SKILL_ICON_SIZE);
             let mana = cost_text(zh, content::skill_cost(hero, page == 2, *skill), 0);
             let mut right = r.right() - 14.;
             if skill.cooldown() > 0 {
@@ -642,9 +675,9 @@ pub fn draw(
             let title = skill.name(zh);
             label(
                 title,
-                r.x + 50.,
+                r.x + SKILL_TEXT_X,
                 r.y + 28.,
-                fit_size(title, 22., mana_x - r.x - 62.),
+                fit_size(title, 22., mana_x - r.x - SKILL_TEXT_X - 12.),
                 WHITE,
             );
             label(&mana, mana_x, r.y + 27., 16., MANA_METER);
@@ -652,9 +685,13 @@ pub fn draw(
             for (line, text) in description.iter().take(skill_max_lines(r)).enumerate() {
                 label(
                     text,
-                    r.x + 14.,
+                    r.x + SKILL_TEXT_X,
                     r.y + 49. + line as f32 * 17.,
-                    fit_size(text, 16., r.w - 28.),
+                    fit_size(
+                        text,
+                        16.,
+                        r.w - SKILL_TEXT_X - SKILL_RIGHT_PAD,
+                    ),
                     LIGHTGRAY,
                 );
             }
@@ -829,14 +866,16 @@ fn draw_lore(hero: usize, zh: bool) {
 }
 
 fn draw_passive_entries(items: &[content::Passive], zh: bool, changes: bool) {
-    // Leave room for a five-line passive above the page tabs at y=596.
-    let mut y = 380.;
+    // Descriptions share the title column, clear of the icon; the tighter
+    // spacing keeps the longest English passive above the page tabs at y=596.
+    let mut y = PASSIVE_START_Y;
     for &passive in items {
-        let lines = wrap_label_text(passive.description(zh), if zh { 14. } else { 13. }, 220.);
-        icons::draw_passive(passive, 304., y, 22.);
+        let size = if zh { 14. } else { 13. };
+        let lines = wrap_label_text(passive.description(zh), size, PASSIVE_TEXT_WIDTH);
+        icons::draw_passive(passive, PASSIVE_ICON_X, y, PASSIVE_ICON_SIZE);
         label(
             passive.name(zh),
-            334.,
+            PASSIVE_TEXT_X,
             y + 17.,
             fit_size(passive.name(zh), 16., 124.),
             GOLD,
@@ -853,14 +892,16 @@ fn draw_passive_entries(items: &[content::Passive], zh: bool, changes: bool) {
         for (line, text) in lines.iter().enumerate() {
             label(
                 text,
-                304.,
-                y + 43. + line as f32 * 20.,
-                if zh { 14. } else { 13. },
+                PASSIVE_TEXT_X,
+                y + PASSIVE_BASELINE + line as f32 * PASSIVE_LINE_STEP,
+                size,
                 LIGHTGRAY,
             );
         }
         // Advance by actual content height, leaving a clear gap before the next icon/title.
-        y += 43. + lines.len().saturating_sub(1) as f32 * 20. + 22.;
+        y += PASSIVE_BASELINE
+            + lines.len().saturating_sub(1) as f32 * PASSIVE_LINE_STEP
+            + PASSIVE_ITEM_GAP;
     }
 }
 pub fn page_rect(i: usize) -> Rect {

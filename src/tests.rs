@@ -461,14 +461,16 @@ fn skill_preview_shows_the_hero_when_no_tile_changes() {
 
 #[test]
 fn skill_cards_adapt_to_the_wrapped_description_height() {
-    for hero in 0..HEROES.len() {
-        for awake in [false, true] {
-            let rects = menu::skill_rects(hero, awake, true);
-            assert_eq!(rects.len(), content::skills(hero, awake).len());
-            for pair in rects.windows(2) {
-                assert!(pair[0].y + pair[0].h <= pair[1].y);
+    for zh in [false, true] {
+        for hero in 0..HEROES.len() {
+            for awake in [false, true] {
+                let rects = menu::skill_rects(hero, awake, zh);
+                assert_eq!(rects.len(), content::skills(hero, awake).len());
+                for pair in rects.windows(2) {
+                    assert!(pair[0].y + pair[0].h <= pair[1].y);
+                }
+                assert!(rects.last().is_none_or(|rect| rect.y + rect.h <= 414.));
             }
-            assert!(rects.last().is_none_or(|rect| rect.y + rect.h <= 414.));
         }
     }
     let base = menu::skill_rects(content::FIRE_ELF, false, true);
@@ -576,4 +578,50 @@ fn widened_battle_canvas_reserves_a_full_sling_pull_lane() {
     }
     assert!(move_hints_rect().right() <= right.right());
     assert_eq!(ui::WINDOW_SIZES[1], (1480, 900));
+}
+
+#[test]
+fn selection_descriptions_clear_their_icons_and_passive_pages_stay_above_tabs() {
+    // Descriptions share the title column, leaving a visible gutter after the icon.
+    assert!(menu::SKILL_TEXT_X - (menu::SKILL_ICON_X + menu::SKILL_ICON_SIZE) >= 10.);
+    assert!(menu::PASSIVE_TEXT_X - (menu::PASSIVE_ICON_X + menu::PASSIVE_ICON_SIZE) >= 8.);
+    assert_eq!(
+        menu::SKILL_DESCRIPTION_WIDTH,
+        menu::SKILL_W - menu::SKILL_TEXT_X - menu::SKILL_RIGHT_PAD
+    );
+    // Longest passive pages must still finish above the page tabs at y=596.
+    for hero in 0..HEROES.len() {
+        for zh in [false, true] {
+            let base = content::passives(hero, false);
+            let awake = content::passives(hero, true);
+            let changes: Vec<_> = awake
+                .iter()
+                .copied()
+                .filter(|passive| !base.contains(passive))
+                .collect();
+            for items in [base, changes.as_slice()] {
+                let mut y = menu::PASSIVE_START_Y;
+                let mut last = y;
+                for &passive in items {
+                    let size = if zh { 14. } else { 13. };
+                    let lines = wrap_label_text(
+                        passive.description(zh),
+                        size,
+                        menu::PASSIVE_TEXT_WIDTH,
+                    )
+                    .len()
+                    .max(1);
+                    last = y + 43. + (lines - 1) as f32 * menu::PASSIVE_LINE_STEP;
+                    y += 43.
+                        + (lines - 1) as f32 * menu::PASSIVE_LINE_STEP
+                        + menu::PASSIVE_ITEM_GAP;
+                }
+                assert!(
+                    last <= 590.,
+                    "hero {hero} zh={zh} items={} ends at {last}",
+                    items.len()
+                );
+            }
+        }
+    }
 }
