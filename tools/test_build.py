@@ -47,7 +47,7 @@ class BuildTests(unittest.TestCase):
             with self.subTest(target=target):
                 commands = self.commands(target, '--test')
                 self.assertIn(['cargo', 'test', '--locked'], commands)
-                for name in ('test_build.py', 'test_balance.py', 'test_optimize_webp.py'):
+                for name in ('test_build.py', 'test_balance.py', 'test_optimize_webp.py', 'test_normal_art_lock.py'):
                     self.assertTrue(any(arg.endswith('/tools/' + name) for cmd in commands for arg in cmd))
                 builds = [cmd for cmd in commands if cmd[:2] == ['cargo', 'build']]
                 self.assertEqual(len(builds), 1)

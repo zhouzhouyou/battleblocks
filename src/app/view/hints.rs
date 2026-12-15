@@ -82,6 +82,13 @@ impl Session {
                 }
             }
             if !legal_hints.is_empty() {
+                // The roguelike action bar occupies 672..716, so the legend
+                // moves into the gap above it in campaign battles.
+                let (y, size) = if self.rogue.is_some() {
+                    (665., 15.)
+                } else {
+                    (674., 17.)
+                };
                 label(
                     if hints_playable {
                         tr_key(
@@ -92,57 +99,9 @@ impl Session {
                         tr_key(self.zh, "ui.hints.draw_hints.blue_tiles_gold_whole_columns")
                     },
                     256.,
-                    674.,
-                    17.,
+                    y,
+                    size,
                     GOLD,
-                );
-            }
-        }
-        if self.targeting.is_none() {
-            draw_rectangle(
-                hints_rect.x,
-                hints_rect.y,
-                hints_rect.w,
-                hints_rect.h,
-                UI_SURFACE,
-            );
-            outline(
-                hints_rect.x,
-                hints_rect.y,
-                hints_rect.w,
-                hints_rect.h,
-                1.,
-                if show_moves { UI_FOCUS } else { UI_EDGE },
-            );
-            let heading = tr_key(self.zh, "ui.hints.draw_hints.moves_hold_h");
-            label(
-                heading,
-                hints_rect.x + 8.,
-                hints_rect.y + if show_moves { 19. } else { 29. },
-                fit_size(heading, 16., hints_rect.w - 16.),
-                if self.hints_ready(frame) {
-                    UI_FOCUS
-                } else {
-                    UI_SECONDARY
-                },
-            );
-            if show_moves {
-                let name = if self.zh {
-                    HEROES[hint_actor].zh
-                } else {
-                    HEROES[hint_actor].en
-                };
-                let text = format_text(
-                    self.zh,
-                    "ui.hints.summary",
-                    &[name, &legal_hints.len().to_string()],
-                );
-                label(
-                    &text,
-                    hints_rect.x + 8.,
-                    hints_rect.y + 36.,
-                    fit_size(&text, 13., hints_rect.w - 16.),
-                    UI_SECONDARY,
                 );
             }
         }
@@ -311,7 +270,57 @@ impl Session {
                 };
                 let text =
                     crate::format_text(self.zh, "battle.enemy_hp_preview", &[&health, awakening]);
-                label(&text, sidebar_x(true, 800.), 646., 12., GOLD);
+                label(&text, sidebar_x(true, 800.), 644., 12., GOLD);
+            }
+        }
+        // Draw the entry button after the overlay so an open hint panel never
+        // clips its title; the click target is this same rectangle.
+        if self.targeting.is_none() {
+            draw_rectangle(
+                hints_rect.x,
+                hints_rect.y,
+                hints_rect.w,
+                hints_rect.h,
+                UI_SURFACE,
+            );
+            outline(
+                hints_rect.x,
+                hints_rect.y,
+                hints_rect.w,
+                hints_rect.h,
+                1.,
+                if show_moves { UI_FOCUS } else { UI_EDGE },
+            );
+            let heading = tr_key(self.zh, "ui.hints.draw_hints.moves_hold_h");
+            label(
+                heading,
+                hints_rect.x + 8.,
+                hints_rect.y + if show_moves { 19. } else { 29. },
+                fit_size(heading, 16., hints_rect.w - 16.),
+                if self.hints_ready(frame) {
+                    UI_FOCUS
+                } else {
+                    UI_SECONDARY
+                },
+            );
+            if show_moves {
+                let name = if self.zh {
+                    HEROES[hint_actor].zh
+                } else {
+                    HEROES[hint_actor].en
+                };
+                let text = format_text(
+                    self.zh,
+                    "ui.hints.summary",
+                    &[name, &legal_hints.len().to_string()],
+                );
+                label(
+                    &text,
+                    hints_rect.x + 8.,
+                    hints_rect.y + 36.,
+                    fit_size(&text, 13., hints_rect.w - 16.),
+                    UI_SECONDARY,
+                );
             }
         }
     }

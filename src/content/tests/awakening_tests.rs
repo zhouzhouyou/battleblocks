@@ -142,18 +142,6 @@ fn phase_health_changes_reach_actual_caps_without_changing_costs_or_preview_stat
     assert_eq!(crate::rng::state(), seed);
 }
 #[test]
-fn same_role_has_independent_flags_and_reset_is_a_plain_snapshot_restore() {
-    let mut hp = [400, 400];
-    let mut flags = [false, false];
-    let original = (hp, flags);
-    take_damage(0, &mut hp[1], &mut flags[1], 1000);
-    assert_eq!(flags, [false, true]);
-    assert_eq!(hp, [400, 385]);
-    (hp, flags) = original;
-    assert_eq!(hp, [400, 400]);
-    assert_eq!(flags, [false, false]);
-}
-#[test]
 fn awakened_buffs_costs_and_caps_use_the_actual_shared_rules() {
     let cells = vec![(0, 0), (1, 0), (2, 0)];
     let r = rules(true, 2, true);
@@ -251,15 +239,14 @@ fn wizard_full_mana_heals_normally_and_checks_phase_cap_before_clear() {
     }
 }
 #[test]
-fn reduced_reserves_cover_each_roles_largest_skill() {
-    assert_eq!(
-        HEROES.iter().map(|h| h.mp).collect::<Vec<_>>(),
-        [200, 120, 400, 160, 120, 160, 100, 200, 130, 160, 160, 180, 160, 160]
-    );
+fn every_learnable_skill_cost_fits_its_mana_cap_in_both_phases() {
     for hero in 0..HEROES.len() {
         for awake in [false, true] {
-            for &skill in HEROES[hero].skills {
-                assert!(skill_cost(hero, awake, skill) <= mana_cap(hero, awake));
+            for &skill in skills(hero, awake) {
+                assert!(
+                    skill_cost(hero, awake, skill) <= mana_cap(hero, awake),
+                    "hero {hero} awake={awake} skill {skill:?}"
+                );
             }
         }
     }

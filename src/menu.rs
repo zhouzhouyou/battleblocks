@@ -829,7 +829,8 @@ fn draw_lore(hero: usize, zh: bool) {
 }
 
 fn draw_passive_entries(items: &[content::Passive], zh: bool, changes: bool) {
-    let mut y = 391.;
+    // Leave room for a five-line passive above the page tabs at y=596.
+    let mut y = 380.;
     for &passive in items {
         let lines = wrap_label_text(passive.description(zh), if zh { 14. } else { 13. }, 220.);
         icons::draw_passive(passive, 304., y, 22.);

@@ -57,6 +57,7 @@ pub(crate) struct Session {
     hint_cache: Option<hints::HintCache>,
     advanced_hints: bool,
     plan_cache: Option<planning::AiPlanCache>,
+    move_availability: Option<MoveAvailability>,
     hint_queue: std::collections::VecDeque<planning::PlanStep>,
     hp: i32,
     enemy: i32,
@@ -81,6 +82,7 @@ pub(crate) struct Session {
     perspective_reversed: bool,
     projectile_drag: bool,
     projectile_preview: Option<projectile::PreviewCache>,
+    skill_range_cache: Option<(SkillRangeKey, (content::SkillPreview, content::SkillPreview))>,
     skill_flash: Vec<(usize, usize)>,
     last_cast: Option<content::Skill>,
     last_cast_enemy: bool,
@@ -112,6 +114,37 @@ struct AppliedRewards {
     hit: content::DamageResult,
     actor_health_source: Option<content::EventSource>,
     opponent_health_source: Option<content::EventSource>,
+}
+
+/// Cached answer to the idle-turn question "does this actor have a legal swap?".
+/// The key contains every rule input used by move generation; display pacing and
+/// input state are deliberately absent.
+#[derive(PartialEq, Eq)]
+struct MoveAvailabilityKey {
+    board: Board,
+    hero: usize,
+    hp: i32,
+    mp: i32,
+    rules: content::Rules,
+}
+struct MoveAvailability {
+    key: MoveAvailabilityKey,
+    no_swaps: bool,
+    usable: Option<Vec<content::Skill>>,
+}
+
+/// Inputs to `preview_range_in` for the currently hovered skill. Numeric
+/// forecast only; labels and localization are rebuilt separately.
+#[derive(PartialEq, Eq)]
+struct SkillRangeKey {
+    board: Board,
+    skill: content::Skill,
+    hero: usize,
+    hp: i32,
+    mp: i32,
+    opponent_hp: i32,
+    bonus: i32,
+    rules: content::Rules,
 }
 
 struct Frame {
@@ -381,6 +414,7 @@ impl Session {
             hint_cache: None,
             advanced_hints: false,
             plan_cache: None,
+            move_availability: None,
             hint_queue: Default::default(),
             hp,
             enemy,
@@ -405,6 +439,7 @@ impl Session {
             perspective_reversed: false,
             projectile_drag: false,
             projectile_preview: None,
+            skill_range_cache: None,
             skill_flash,
             last_cast,
             last_cast_enemy,
@@ -674,6 +709,74 @@ impl Session {
             round: self.round,
         }
     }
+    fn ensure_move_availability(&mut self, side: bool) {
+        let (id, hp, mp) = if side {
+            (self.enemy_id, self.enemy, self.enemy_mp)
+        } else {
+            (self.hero_id, self.hp, self.mp)
+        };
+        let rules = self.rules(side);
+        let key = MoveAvailabilityKey {
+            board: self.b,
+            hero: id,
+            hp,
+            mp,
+            rules,
+        };
+        if self
+            .move_availability
+            .as_ref()
+            .is_some_and(|cached| cached.key == key)
+        {
+            return;
+        }
+        let no_swaps = content::move_options_in(&self.b, id, hp, rules).is_empty();
+        self.move_availability = Some(MoveAvailability {
+            key,
+            no_swaps,
+            usable: None,
+        });
+    }
+    fn no_swaps_cached(&mut self, side: bool) -> bool {
+        self.ensure_move_availability(side);
+        self.move_availability
+            .as_ref()
+            .is_some_and(|cached| cached.no_swaps)
+    }
+    /// Whether the battle frame shows the reroll entry for the player. Shared
+    /// by drawing and feedback so the button and the text never overlap.
+    fn reroll_visible(&mut self) -> bool {
+        !self.enemy_turn
+            && !self.action_done
+            && self.pending.is_empty()
+            && !self.presentation.busy()
+            && !self.armed
+            && self.hp > 0
+            && self.enemy > 0
+            && self.targeting.is_none()
+            && self.no_swaps_cached(false)
+    }
+    fn usable_skills_cached(&mut self, side: bool) -> Vec<content::Skill> {
+        self.ensure_move_availability(side);
+        if self
+            .move_availability
+            .as_ref()
+            .is_some_and(|cached| cached.usable.is_none())
+        {
+            let (id, hp, mp) = if side {
+                (self.enemy_id, self.enemy, self.enemy_mp)
+            } else {
+                (self.hero_id, self.hp, self.mp)
+            };
+            let rules = self.rules(side);
+            let usable = content::usable_skills_in(&self.b, id, hp, mp, rules);
+            self.move_availability.as_mut().unwrap().usable = Some(usable);
+        }
+        self.move_availability
+            .as_ref()
+            .and_then(|cached| cached.usable.clone())
+            .unwrap_or_default()
+    }
     fn rejection_message(&self, side: bool) -> &'static str {
         let id = if side { self.enemy_id } else { self.hero_id };
         content::ability_capabilities(id, self.rules(side))
@@ -844,18 +947,27 @@ impl Session {
             self.enemy = settled.opponent_hp;
         }
         let hit = self.damage(settled.damage, !side, "damage");
-        for event in &settled.events {
-            // Reward Actor/Opponent are relative to this batch's owner, which
-            // can differ from the current turn when an off-turn passive fires.
-            let event_json = event.json();
-            let payload = format!("{{\"actor_enemy\":{side},{}", &event_json[1..]);
-            self.console.event_payload(
-                "reward_event",
-                &format!("{:?}", event),
-                Some(&payload),
-                &before_rewards,
-                &self.snapshot(),
-            );
+        // Unattended batch runs discard the transcript anyway; avoid building
+        // payloads and snapshots that Console would immediately drop.
+        if !self.console.batching() {
+            let after_rewards = self.snapshot();
+            let before_json = before_rewards.json();
+            let after_json = after_rewards.json();
+            for event in &settled.events {
+                // Reward Actor/Opponent are relative to this batch's owner, which
+                // can differ from the current turn when an off-turn passive fires.
+                let event_json = event.json();
+                let payload = format!("{{\"actor_enemy\":{side},{}", &event_json[1..]);
+                self.console.event_payload_serialized(
+                    "reward_event",
+                    &format!("{:?}", event),
+                    Some(&payload),
+                    &before_rewards,
+                    &after_rewards,
+                    &before_json,
+                    &after_json,
+                );
+            }
         }
         AppliedRewards {
             hit,
@@ -887,6 +999,14 @@ impl Session {
         }
     }
     fn snapshot(&self) -> debug::Snapshot {
+        self.snapshot_inner(true)
+    }
+    /// Rule-only snapshot for AI/search bookkeeping; the turn log is display
+    /// history and is never part of a plan key or simulated rule.
+    fn plan_snapshot(&self) -> debug::Snapshot {
+        self.snapshot_inner(false)
+    }
+    fn snapshot_inner(&self, include_turns: bool) -> debug::Snapshot {
         debug::Snapshot {
             rogue_potions: self.rogue.as_ref().map(|r| r.potions),
             cooldowns: self.cooldowns.clone(),
@@ -926,7 +1046,11 @@ impl Session {
             } else {
                 self.presentation.charge_remaining()
             },
-            turns: self.turn_log.clone(),
+            turns: if include_turns {
+                self.turn_log.clone()
+            } else {
+                turns::Log::new()
+            },
             round: self.round,
         }
     }
@@ -937,8 +1061,10 @@ impl Session {
         self.projectile_aim = None;
         self.projectile_drag = false;
         self.projectile_preview = None;
+        self.skill_range_cache = None;
         self.hint_cache = None;
         self.plan_cache = None;
+        self.move_availability = None;
         self.hint_queue.clear();
         if let (Some(run), Some(potions)) = (&mut self.rogue, state.rogue_potions) {
             run.potions = potions;
@@ -1023,7 +1149,11 @@ impl Session {
         self.feedback_time = 0.;
         self.move_flash = None;
         self.refresh_actor_textures();
-        self.refresh_preview(0);
+        // Menu previews are presentation only; headless/Search restore loops
+        // should not rebuild them for every candidate state.
+        if self.rendering {
+            self.refresh_preview(0);
+        }
         self.choosing = false;
         self.game_over_logged = false;
     }

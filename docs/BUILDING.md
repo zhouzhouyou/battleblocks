@@ -31,7 +31,7 @@ python3 tools/build.py --setup-only
 
 本机已有 `.build-tools/python-path.txt` 时，使用其中指定的 Python 执行构建脚本。完成环境准备后，执行 `cargo run --release --locked` 启动游戏。
 
-构建自动裁剪字体，校验 WebP 和仓库资源并打包。默认不执行单测，`--test` 显式执行完整 Rust、WebP 工具和平衡统计工具单测，不启动平衡对局评估。已按下表完成验证后，重新打包无需重复测试。已手动完成 Release 构建时，可以用同一 Python 执行 `tools/package.py` 重新打包，支持 `--native-only` / `--web-only`。打包会清理对应旧产物，收集依赖许可，并将包体积写入本地 `dist/measurements.json`。
+构建自动裁剪字体，校验 WebP 和仓库资源并打包。默认不执行单测，`--test` 显式执行完整 Rust、构建与素材锁定、WebP 工具和平衡统计工具单测，不启动平衡对局评估。已按下表完成验证后，重新打包无需重复测试。已手动完成 Release 构建时，可以用同一 Python 执行 `tools/package.py` 重新打包，支持 `--native-only` / `--web-only`。打包会清理对应旧产物，收集依赖许可，并将包体积写入本地 `dist/measurements.json`。
 
 | 目标 | `dist/` 中的输出 |
 | --- | --- |

@@ -614,7 +614,6 @@ mod tests {
             assert!(far_angles >= 15, "reachable, operable angle interval");
         }
         assert!(config(Skill::HeavySlingshot, true).explosion.is_some());
-        assert!(config(Skill::HeavySlingshot, true).explosion.is_some());
     }
     #[test]
     fn light_full_power_reaches_fourth_column_across_practical_angles() {

@@ -155,6 +155,9 @@ mod tests {
         assert!(!Skill::Resurrect.ends_turn());
         assert!(!Skill::Miracle.ends_turn());
         assert!(Skill::Hammer.ends_turn());
+        assert!(Skill::Charge.ends_turn());
+        assert!(!Skill::Strike.ends_turn());
+        assert_eq!(Skill::Strike.cooldown(), 0);
         assert_eq!(Skill::Copy.cooldown(), 1);
     }
     #[test]

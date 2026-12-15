@@ -114,16 +114,3 @@ pub(super) fn preview_hit(rules: Rules, hp: &mut i32, damage: i32) -> (i32, Rule
         (actual, next)
     }
 }
-/// Persistent indicators for conditional passives; phase itself has no badge.
-#[cfg(test)]
-pub fn passive_status(
-    hero: usize,
-    hp: i32,
-    mp: i32,
-    awake: bool,
-    zh: bool,
-) -> Option<(&'static str, bool)> {
-    passives(hero, awake)
-        .iter()
-        .find_map(|p| p.summary_status(hero, hp, mp, awake, zh))
-}

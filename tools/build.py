@@ -43,6 +43,7 @@ if args.test:
     commands.extend([
         [sys.executable, str(ROOT/'tools/test_build.py')],
         [sys.executable, str(ROOT/'tools/test_optimize_webp.py')],
+        [sys.executable, str(ROOT/'tools/test_normal_art_lock.py')],
         [cargo, 'test', '--locked'],
         [sys.executable, str(ROOT/'tools/test_balance.py')],
     ])

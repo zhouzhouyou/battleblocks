@@ -287,22 +287,6 @@ impl Passive {
         };
         crate::tr_key(zh, key)
     }
-    #[cfg(test)]
-    pub fn summary_status(
-        self,
-        hero: usize,
-        hp: i32,
-        mp: i32,
-        awake: bool,
-        zh: bool,
-    ) -> Option<(&'static str, bool)> {
-        match self {
-            BloodFury | BoilingBlood | FleshCasting | FleshConversion => {
-                self.status(hero, hp, mp, awake, zh)
-            }
-            _ => None,
-        }
-    }
     pub fn badge_name(self, zh: bool, status: Option<(&str, bool)>) -> String {
         if matches!(self, BloodFury | BoilingBlood) {
             format!(
@@ -486,6 +470,15 @@ mod tests {
             BloodSacrifice.status(6, 341, 100, true, true),
             Some(("需生命代付", false))
         );
+        assert_eq!(
+            FleshCasting.status(6, 101, 0, false, true),
+            Some(("可代付", true))
+        );
+        assert_eq!(
+            FleshCasting.status(6, 100, 0, false, true),
+            Some(("代付不足", false))
+        );
+        assert_eq!(FleshCasting.status(6, 200, 80, true, true), None);
         // Selecting a phase (including an undo/reset) rebuilds the list; no stale upgrades remain.
         let original = passives(4, false).to_vec();
         let _ = passives(4, true);

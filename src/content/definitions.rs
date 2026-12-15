@@ -106,7 +106,7 @@ impl Skill {
     fn definition(self) -> &'static SkillDefinition {
         static DEFINITIONS: std::sync::OnceLock<Vec<SkillDefinition>> = std::sync::OnceLock::new();
         let all = DEFINITIONS.get_or_init(|| {
-            include_str!("../../config/skills.txt")
+            let mut configured: Vec<_> = include_str!("../../config/skills.txt")
                 .lines()
                 .filter(|line| !line.starts_with('#') && !line.is_empty())
                 .map(|line| {
@@ -126,12 +126,26 @@ impl Skill {
                         awake_zh: fields[8].replace("\\n", "\n"),
                     }
                 })
-                .collect()
+                .collect();
+            // Index by the enum discriminant once, instead of formatting the
+            // skill name and scanning the configuration on every lookup.
+            let mut ordered = Vec::with_capacity(Skill::ALL.len());
+            for skill in Skill::ALL {
+                let id = format!("{skill:?}");
+                let index = configured
+                    .iter()
+                    .position(|definition| definition.id == id)
+                    .unwrap_or_else(|| panic!("missing skill configuration: {id}"));
+                ordered.push(configured.swap_remove(index));
+            }
+            assert!(
+                configured.is_empty(),
+                "unknown skill configuration: {}",
+                configured[0].id
+            );
+            ordered
         });
-        let id = format!("{self:?}");
-        all.iter()
-            .find(|entry| entry.id == id)
-            .expect("missing skill configuration")
+        &all[self.index()]
     }
     pub fn name(self, zh: bool) -> &'static str {
         let d = self.definition();
@@ -278,7 +292,7 @@ pub fn skill_description_in(skill: Skill, rules: Rules, zh: bool) -> &'static st
     skill_description(effective_skill(skill, rules), rules.awake, zh)
 }
 pub fn role_text(key: &str, zh: bool) -> &'static str {
-    static TEXT: std::sync::OnceLock<Vec<(&'static str, String, String)>> =
+    static TEXT: std::sync::OnceLock<std::collections::HashMap<&'static str, (String, String)>> =
         std::sync::OnceLock::new();
     let entries = TEXT.get_or_init(|| {
         include_str!("../../config/role-text.txt")
@@ -287,18 +301,18 @@ pub fn role_text(key: &str, zh: bool) -> &'static str {
             .map(|line| {
                 let f: Vec<_> = line.split('|').collect();
                 assert_eq!(f.len(), 3);
-                (f[0], f[1].replace("\\n", "\n"), f[2].replace("\\n", "\n"))
+                (
+                    f[0],
+                    (f[1].replace("\\n", "\n"), f[2].replace("\\n", "\n")),
+                )
             })
             .collect()
     });
-    let entry = entries
-        .iter()
-        .find(|(k, _, _)| *k == key)
-        .expect("missing role text");
+    let entry = entries.get(key).expect("missing role text");
     if zh {
-        &entry.2
-    } else {
         &entry.1
+    } else {
+        &entry.0
     }
 }
 pub fn awakening_effect(hero: usize, zh: bool) -> &'static str {

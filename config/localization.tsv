@@ -140,7 +140,7 @@ ui.screen.draw_panel.the_triggering_hit_cannot_spill_ov	The triggering hit canno
 ui.screen.draw_panel.tile_guide	HOW TO PLAY	玩法指南
 ui.screen.draw_top.tile_guide	How to play	玩法指南
 ui.hud.draw_turns.tiles_falling	Tiles falling	方块掉落
-ui.screen.draw_panel.tiles_matching	Tiles & matching	方块与消除
+ui.screen.draw_panel.tiles_matching	Tiles	方块与消除
 battle.outcome.victory	Victory	胜利
 battle.banner.victory	VICTORY!	胜利！
 ui.screen.draw_panel.volume	Volume	音量
@@ -265,6 +265,13 @@ passive.status.converting	Converting	转化中
 passive.status.full_healing	Full healing	正常治疗
 passive.status.blood_paid_active	HP-paid +20%	代付时+20%
 passive.status.needs_blood_payment	Needs HP payment	需生命代付
+passive.disabled	Disabled	已禁用
+status.strip	Effects {0}	状态 {0}
+status.duration.owner_turns	{0} turn	{0}回合
+status.duration.next_swap	next swap	下次交换
+status.duration.next_clear	next clear	下次消除
+status.duration.skip_turn	skips next turn	跳过下回合
+status.detail.source	{0} · From: {1}	{0} · 来源：{1}
 health.blood_ready	HP ready	可代付
 health.blood_too_low	HP too low	代付不足
 hero.awakening.knight	Charge damage +25%; Guard heals 20% of new HP cap; costs 80 MP	冲锋伤害增加25%；坚守回复按新上限治疗20%，消耗80魔力
@@ -284,7 +291,7 @@ ui.menu.draw.lore_intro	CHARACTER	人物介绍
 ui.menu.draw.lore_traits	TRAITS	人物特质
 ui.menu.draw.lore_lines	VOICE LINES	台词
 ui.screen.draw_panel.fatigue	After round 12: +12% damage and -10% healing each round.	第12回合后：每回合伤害+12%、治疗−10%
-ui.screen.draw_panel.fatigue_tab	Endgame ramp	终局加压
+ui.screen.draw_panel.fatigue_tab	Endgame	终局加压
 ui.screen.draw_panel.fatigue_limits	Cumulative: damage up to 300%, healing down to 30%.	逐回合累加：伤害最高300%，治疗最低30%。
 ui.screen.draw_panel.fatigue_strip	The status panel above the player sidebar shows the current ramp.	左上状态栏显示当前回合的加压幅度。
 
