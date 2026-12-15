@@ -1,6 +1,4 @@
 mod board;
-#[cfg(test)]
-use board::drop_board;
 mod content;
 #[cfg(test)]
 use board::matches;

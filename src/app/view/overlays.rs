@@ -233,44 +233,26 @@ impl Session {
                 .flatten()
                 .map(|s| {
                     let duration = match s.duration {
-                        content::StatusDuration::OwnerTurnEnd(n) => {
-                            if self.zh {
-                                format!("{n}回合")
-                            } else {
-                                format!("{n} turn")
-                            }
-                        }
+                        content::StatusDuration::OwnerTurnEnd(n) => format_text(
+                            self.zh,
+                            "status.duration.owner_turns",
+                            &[&n.to_string()],
+                        ),
                         content::StatusDuration::UntilSwap => {
-                            if self.zh {
-                                "下次交换".into()
-                            } else {
-                                "next swap".into()
-                            }
+                            tr_key(self.zh, "status.duration.next_swap").to_owned()
                         }
                         content::StatusDuration::UntilClear => {
-                            if self.zh {
-                                "下次消除".into()
-                            } else {
-                                "next clear".into()
-                            }
+                            tr_key(self.zh, "status.duration.next_clear").to_owned()
                         }
                         content::StatusDuration::SkipTurn => {
-                            if self.zh {
-                                "跳过下回合".into()
-                            } else {
-                                "skips next turn".into()
-                            }
+                            tr_key(self.zh, "status.duration.skip_turn").to_owned()
                         }
                     };
                     format!("{}·{}", s.id.name(self.zh), duration)
                 })
                 .collect();
             if !status_names.is_empty() {
-                let text = format!(
-                    "{} {}",
-                    if self.zh { "状态" } else { "Effects" },
-                    status_names.join(" / ")
-                );
+                let text = format_text(self.zh, "status.strip", &[&status_names.join(" / ")]);
                 let strip = status_strip_rect(enemy_side);
                 draw_rectangle(
                     strip.x,
@@ -294,11 +276,10 @@ impl Session {
                         .iter()
                         .flatten()
                     {
-                        lines.push(format!(
-                            "{} · {} {}",
-                            status.id.name(self.zh),
-                            if self.zh { "来源：" } else { "From:" },
-                            status.applied_by.name(self.zh)
+                        lines.push(format_text(
+                            self.zh,
+                            "status.detail.source",
+                            &[status.id.name(self.zh), status.applied_by.name(self.zh)],
                         ));
                         lines.extend(wrap_preview_text(status.id.description(self.zh), 22.));
                     }
@@ -325,7 +306,7 @@ impl Session {
                 ) {
                     passive.status(id, health, mana, awake, self.zh)
                 } else {
-                    Some((if self.zh { "已禁用" } else { "Disabled" }, false))
+                    Some((tr_key(self.zh, "passive.disabled"), false))
                 };
                 let color = if status.is_some_and(|(_, on)| !on) {
                     GRAY
@@ -367,7 +348,7 @@ impl Session {
             ) {
                 passive.status(id, health, mana, awake, self.zh)
             } else {
-                Some((if self.zh { "已禁用" } else { "Disabled" }, false))
+                Some((tr_key(self.zh, "passive.disabled"), false))
             };
             let relation = passive.replaces().map(|old| {
                 crate::format_text(self.zh, "battle.replace_passive", &[old.name(self.zh)])
@@ -414,16 +395,7 @@ impl Session {
         }
     }
     pub(in crate::app) fn draw_reroll(&mut self) {
-        if !self.enemy_turn
-            && !self.action_done
-            && self.pending.is_empty()
-            && !self.presentation.busy()
-            && !self.armed
-            && self.hp > 0
-            && self.enemy > 0
-            && self.targeting.is_none()
-            && board::hero_options(&self.b, self.hero_id).is_empty()
-        {
+        if self.reroll_visible() {
             let rect = reroll_rect(self.rogue.is_some());
             draw_rectangle(
                 rect.x,

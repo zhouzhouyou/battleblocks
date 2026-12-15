@@ -152,7 +152,10 @@ impl Session {
         self.projectile_aim = Some(config.clamp_aim(aim));
     }
     pub(super) fn projectile_estimate(&mut self, skill: content::Skill, aim: Aim) -> &PreviewCache {
-        let key = format!("{}:{skill:?}:{aim:?}", planning::plan_key(self.snapshot()));
+        let key = format!(
+            "{}:{skill:?}:{aim:?}",
+            planning::plan_key(&self.plan_snapshot())
+        );
         if self
             .projectile_preview
             .as_ref()

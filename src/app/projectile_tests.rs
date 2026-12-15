@@ -123,9 +123,9 @@ fn projectile_real_action_matches_preview_and_timestep() {
 fn projectile_monte_carlo_preserves_session_and_live_rng() {
     let mut s = session();
     let before = s.snapshot();
-    let key = planning::plan_key(before.clone());
+        let key = planning::plan_key(&before);
     s.projectile_estimate_for_test(Skill::HeavySlingshot, Aim::default());
-    assert_eq!(planning::plan_key(s.snapshot()), key);
+        assert_eq!(planning::plan_key(&s.snapshot()), key);
     assert_eq!(rng::state(), before.rng_state);
 }
 #[test]
@@ -155,11 +155,11 @@ fn projectile_probability_is_rolled_only_in_actual_session_and_replays() {
 fn projectile_insufficient_mana_is_transactional_and_targets_use_resource_passives() {
     let mut s = session();
     s.mp = 69;
-    let before = planning::plan_key(s.snapshot());
+        let before = planning::plan_key(&s.snapshot());
     let mut frame = Frame::headless(1.);
     frame.command_skill = Some(Skill::HeavySlingshot);
     assert!(!s.cast_skill(&frame, Some(Skill::HeavySlingshot), false));
-    assert_eq!(planning::plan_key(s.snapshot()), before);
+        assert_eq!(planning::plan_key(&s.snapshot()), before);
     let board = [[1; N]; N];
     let rules = content::Rules {
         projectile_aim: Some(Aim::default()),

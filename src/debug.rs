@@ -476,8 +476,34 @@ impl Console {
         if self.batch {
             return;
         }
+        let before_json = before.json();
+        let after_json = after.json();
+        self.event_payload_serialized(
+            event,
+            detail,
+            payload,
+            before,
+            after,
+            &before_json,
+            &after_json,
+        );
+    }
+    /// Log one event with snapshot JSON already serialized by a batch caller.
+    pub fn event_payload_serialized(
+        &mut self,
+        event: &str,
+        detail: &str,
+        payload: Option<&str>,
+        before: &Snapshot,
+        after: &Snapshot,
+        before_json: &str,
+        after_json: &str,
+    ) {
+        if self.batch {
+            return;
+        }
         self.seq += 1;
-        let record=format!("{{\"seq\":{},\"action\":{},\"time\":{},\"event\":{},\"actor\":{},\"detail\":{},\"before\":{},\"after\":{},\"payload\":{}}}",self.seq,self.action,macroquad::miniquad::date::now()-self.started,quote(event),quote(if before.enemy_turn{"enemy"}else{"player"}),quote(detail),before.json(),after.json(),payload.unwrap_or("null"));
+        let record=format!("{{\"seq\":{},\"action\":{},\"time\":{},\"event\":{},\"actor\":{},\"detail\":{},\"before\":{},\"after\":{},\"payload\":{}}}",self.seq,self.action,macroquad::miniquad::date::now()-self.started,quote(event),quote(if before.enemy_turn{"enemy"}else{"player"}),quote(detail),before_json,after_json,payload.unwrap_or("null"));
         #[cfg(not(target_arch = "wasm32"))]
         {
             use std::io::Write;
@@ -524,6 +550,9 @@ impl Console {
     /// Unattended batch runs do not need undo snapshots or a JSONL transcript.
     pub fn set_batch(&mut self, batch: bool) {
         self.batch = batch;
+    }
+    pub fn batching(&self) -> bool {
+        self.batch
     }
     pub fn quiet(&self) -> bool {
         self.quiet_events

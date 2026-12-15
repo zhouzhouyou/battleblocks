@@ -15,6 +15,23 @@ pub fn reachable_cell(hero: usize, hp: i32, cell: (usize, usize), rules: Rules) 
     rules.board_mechanics.gravity().depth(cell) < reachable_depth(hero, hp, rules)
 }
 pub fn movement_profile(hero: usize) -> MovementProfile {
+    // Movement is a static hero trait; dispatch_rules only collects passive
+    // flags. Cache it so board scans and AI move generation do not re-run the
+    // whole ability dispatch for every candidate exchange.
+    static PROFILES: std::sync::OnceLock<Vec<std::sync::OnceLock<MovementProfile>>> =
+        std::sync::OnceLock::new();
+    let profiles = PROFILES.get_or_init(|| {
+        (0..HEROES.len())
+            .map(|_| std::sync::OnceLock::new())
+            .collect()
+    });
+    match profiles.get(hero) {
+        Some(slot) => *slot.get_or_init(|| compute_movement_profile(hero)),
+        None => compute_movement_profile(hero),
+    }
+}
+
+fn compute_movement_profile(hero: usize) -> MovementProfile {
     let mut profile = MovementProfile::default();
     dispatch_rules(
         &EventContext::new(hero, 0, 0, Rules::default()),

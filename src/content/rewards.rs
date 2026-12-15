@@ -159,7 +159,8 @@ pub fn payment_in(hero: usize, hp: i32, mp: i32, skill: Skill, rules: Rules) -> 
     {
         return None;
     }
-    let missing = (skill_cost_in(hero, skill, rules) - mp).max(0);
+    let cost = skill_cost_in(hero, skill, rules);
+    let missing = (cost - mp).max(0);
     let mut blood = missing * 2;
     let mut allowed = missing == 0;
     dispatch_rules(
@@ -174,7 +175,7 @@ pub fn payment_in(hero: usize, hp: i32, mp: i32, skill: Skill, rules: Rules) -> 
     );
     if missing == 0 || allowed {
         Some(Payment {
-            mana: skill_cost_in(hero, skill, rules).min(mp),
+            mana: cost.min(mp),
             blood,
         })
     } else {

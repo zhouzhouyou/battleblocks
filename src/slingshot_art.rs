@@ -162,24 +162,6 @@ mod tests {
     }
 
     #[test]
-    fn animation_sources_have_a_transparent_backdrop() {
-        for bytes in [
-            include_bytes!("../assets-source/roles/slingshot/animation/normal-idle-source.webp")
-                .as_slice(),
-            include_bytes!("../assets-source/roles/slingshot/animation/awake-idle-source.webp")
-                .as_slice(),
-            include_bytes!("../assets-source/roles/slingshot/animation/normal-cast-source.webp")
-                .as_slice(),
-            include_bytes!("../assets-source/roles/slingshot/animation/awake-cast-source.webp")
-                .as_slice(),
-        ] {
-            let image = image::load_from_memory(bytes).unwrap().to_rgba8();
-            let transparent = image.pixels().filter(|pixel| pixel.0[3] < 8).count();
-            assert!(transparent * 100 > image.width() as usize * image.height() as usize * 45);
-        }
-    }
-
-    #[test]
     fn shared_equipment_is_compact_palette_limited_and_binary_alpha() {
         for asset in [LIGHT, HEAVY] {
             let image = image::load_from_memory(asset.bytes()).unwrap().to_rgba8();

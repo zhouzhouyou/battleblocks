@@ -120,7 +120,7 @@ impl Session {
             return;
         }
         let step = self.hint_queue.pop_front().unwrap();
-        if step.before.as_ref() != plan_key(self.snapshot()) {
+        if step.before.as_ref() != plan_key(&self.plan_snapshot()) {
             self.hint_queue.clear();
             self.feedback = tr_key(self.zh, "ui.hints.plans.position_changed").to_string();
             self.feedback_time = 2.5;
@@ -235,33 +235,6 @@ mod plan_tests {
         assert!(!Rc::ptr_eq(&plans, &s.ranked_ai_plans(false)));
         s.restore(s.snapshot());
         assert!(s.plan_cache.is_none());
-    }
-
-    #[test]
-    fn queued_plan_runs_through_real_frames_and_matches_every_forecast() {
-        let mut s = position(content::PRIEST, 100);
-        s.new_role_states[0].pockets = [Some(2), Some(1)];
-        let plans = s.ranked_ai_plans(false);
-        let plan = plans.iter().find(|p| p.steps.len() > 1).unwrap();
-        s.hint_queue = plan.steps.clone().into();
-        let mut executed = 0;
-        for _ in 0..4000 {
-            let mut frame = Frame::headless(1. / 60.);
-            s.tick(&mut frame);
-            if frame.command_skill.is_some() || frame.command_move.is_some() {
-                executed += 1;
-            }
-            if s.hint_queue.is_empty()
-                && s.pending.is_empty()
-                && !s.presentation.busy()
-                && s.charge_damage.is_none()
-            {
-                break;
-            }
-        }
-        assert_eq!(executed, plan.steps.len(), "{}", s.feedback);
-        let last = plan.steps.last().unwrap();
-        assert_eq!((s.hp, s.mp, s.enemy), (last.hp, last.mp, last.enemy_hp));
     }
 
     #[test]
@@ -383,6 +356,12 @@ mod plan_regression_tests {
             let plans = s.ranked_ai_plans(false);
             assert_eq!(s.snapshot().json(), before, "hero {hero}");
             assert!(!plans.is_empty(), "hero {hero}");
+            if hero == content::PRIEST {
+                assert!(
+                    plans.iter().take(6).any(|p| p.steps.len() > 1),
+                    "the replay covers a multi-step plan for hero {hero}"
+                );
+            }
             for plan in plans.iter().take(6) {
                 s.restore(original.clone());
                 s.hint_queue = plan.steps.clone().into();

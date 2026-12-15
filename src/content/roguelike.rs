@@ -11,7 +11,17 @@ pub struct Construction {
 }
 impl Default for Construction {
     fn default() -> Self {
-        Self::from_perks([None; PERK_CAPACITY], None, None)
+        // The empty construction has no powers. Build it directly so every
+        // `Rules::default()` and `RoleState::default()` does not rescan all
+        // perk slots while previewing or simulating a plan.
+        Self {
+            perks: [None; PERK_CAPACITY],
+            evolutions: 0,
+            health: 0,
+            mana: 0,
+            health_percent: None,
+            mana_percent: None,
+        }
     }
 }
 impl Construction {

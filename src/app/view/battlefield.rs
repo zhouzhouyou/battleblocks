@@ -1,8 +1,8 @@
 use super::*;
 
 fn draw_rejected_cell((x, y): board::Cell) {
-    let cx = 304. + x as f32 * 64.;
-    let cy = 126. + y as f32 * 64.;
+    let cx = 288. + x as f32 * 64.;
+    let cy = 142. + y as f32 * 64.;
     draw_rectangle(
         cx - 9.,
         cy - 9.,
@@ -223,7 +223,8 @@ impl Session {
         show_moves: bool,
         hover_context: Option<(content::Skill, bool)>,
     ) {
-        if !diagnostic("legacy_batches") {
+        let legacy_batches = diagnostic("legacy_batches");
+        if !legacy_batches {
             for y in 0..N {
                 for x in 0..N {
                     let pos = vec2(256. + x as f32 * 64., 110. + y as f32 * 64.);
@@ -321,10 +322,10 @@ impl Session {
                 GOLD,
             );
         }
-        for kind in 0..if !diagnostic("legacy_batches") { 7 } else { 1 } {
+        for kind in 0..if !legacy_batches { 7 } else { 1 } {
             for y in 0..N {
                 for x in 0..N {
-                    if !diagnostic("legacy_batches") && self.b[y][x] != kind {
+                    if !legacy_batches && self.b[y][x] != kind {
                         continue;
                     }
                     let pos = vec2(256. + x as f32 * 64., 110. + y as f32 * 64.);
@@ -349,7 +350,7 @@ impl Session {
                     };
                     let color = Color::new(1., 1., 1., 1. - clear_progress);
                     let tile_size = 64. * (1. - clear_progress * 0.65);
-                    if diagnostic("legacy_batches") {
+                    if legacy_batches {
                         procedural_cell(pos.x, pos.y, (x + y) % 2 == 1);
                     }
                     if !self.presentation.hides(x, y) {

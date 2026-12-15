@@ -215,24 +215,14 @@ impl Session {
             && !self.armed
             && !self.new_role_states[self.enemy_turn as usize].force_armed
         {
-            let (id, health, mana) = if self.enemy_turn {
-                (self.enemy_id, self.enemy, self.enemy_mp)
-            } else {
-                (self.hero_id, self.hp, self.mp)
-            };
-            let no_swaps =
-                content::move_options_in(&self.b, id, health, self.rules(self.enemy_turn))
-                    .is_empty();
+            let side = self.enemy_turn;
+            let id = if side { self.enemy_id } else { self.hero_id };
+            let no_swaps = self.no_swaps_cached(side);
             let automatic = no_swaps
-                && content::usable_skills_in(
-                    &self.b,
-                    id,
-                    health,
-                    mana,
-                    self.rules(self.enemy_turn),
-                )
-                .iter()
-                .all(|skill| self.cooldowns.remaining(self.enemy_turn as usize, *skill) > 0);
+                && self
+                    .usable_skills_cached(side)
+                    .iter()
+                    .all(|skill| self.cooldowns.remaining(side as usize, *skill) > 0);
             let voluntary = no_swaps
                 && !self.enemy_turn
                 && (frame.key(KeyCode::F2)

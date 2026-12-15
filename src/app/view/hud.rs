@@ -534,6 +534,7 @@ impl Session {
             && self.feedback_time > 0.
             && self.targeting.is_none()
             && !self.hints_shown
+            && !self.reroll_visible()
         {
             let y = if self
                 .skill_effects

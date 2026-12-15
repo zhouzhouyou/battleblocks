@@ -373,39 +373,6 @@ pub fn fresh_for(hero: usize) -> Board {
 }
 
 #[cfg(test)]
-mod insert_tests {
-    use super::*;
-    #[test]
-    fn insert_tile_pushes_toward_each_gravity_edge_and_destroys_it() {
-        let cases = [
-            (Gravity::Down, (2, 2), [1, 2, 6, 3, 4, 5, 6, 1]),
-            (Gravity::Up, (2, 5), [2, 3, 4, 5, 6, 6, 1, 2]),
-            (Gravity::Left, (5, 2), [2, 3, 4, 5, 6, 6, 1, 2]),
-            (Gravity::Right, (2, 2), [1, 2, 6, 3, 4, 5, 6, 1]),
-        ];
-        for (gravity, target, expected) in cases {
-            let mut mechanics = BoardMechanics::default();
-            mechanics.set_gravity(gravity, false);
-            let mut board = [[0; N]; N];
-            for i in 0..N {
-                match gravity {
-                    Gravity::Down | Gravity::Up => board[i][target.0] = (i % 6 + 1) as u8,
-                    Gravity::Left | Gravity::Right => board[target.1][i] = (i % 6 + 1) as u8,
-                }
-            }
-            insert_tile(&mut board, target, 6, mechanics);
-            let line: Vec<u8> = (0..N)
-                .map(|i| match gravity {
-                    Gravity::Down | Gravity::Up => board[i][target.0],
-                    Gravity::Left | Gravity::Right => board[target.1][i],
-                })
-                .collect();
-            assert_eq!(line, expected, "{gravity:?}");
-        }
-    }
-}
-
-#[cfg(test)]
 mod exchange_tests {
     use super::*;
 

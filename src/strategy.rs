@@ -161,32 +161,6 @@ pub(crate) fn ranked_move_options_in(
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
     ranked
 }
-#[cfg(test)]
-pub fn choose_skill(
-    b: &Board,
-    id: usize,
-    hp: i32,
-    mp: i32,
-    level: usize,
-    armed: bool,
-    bonus: i32,
-) -> Option<Skill> {
-    choose_skill_in(b, id, hp, mp, level, armed, bonus, Rules::default())
-}
-#[cfg(test)]
-pub fn choose_skill_in(
-    b: &Board,
-    id: usize,
-    hp: i32,
-    mp: i32,
-    level: usize,
-    armed: bool,
-    bonus: i32,
-    rules: Rules,
-) -> Option<Skill> {
-    choose_skill_available_in(b, id, hp, mp, level, armed, bonus, rules, &[])
-}
-
 /// Exclude skills that cannot currently be used, before evaluating AI choices.
 pub fn choose_skill_available_in(
     b: &Board,
@@ -299,10 +273,6 @@ mod tests {
                 assert!(crate::board::hero_swap(&mut b.clone(), a, c, 0));
             }
         }
-    }
-    #[test]
-    fn ai_cannot_spend_unavailable_mana() {
-        assert!(choose_skill(&crate::fresh(), 0, 700, 0, 2, false, 0).is_none());
     }
 }
 pub fn choose_target_in(

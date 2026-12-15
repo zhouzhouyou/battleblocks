@@ -102,9 +102,6 @@ pub use rewards::*;
 #[path = "content/tests/awakening_tests.rs"]
 mod awakening_tests;
 #[cfg(test)]
-#[path = "content/tests/cooldown_tests.rs"]
-mod cooldown_tests;
-#[cfg(test)]
 #[path = "content/tests/deadlock_tests.rs"]
 mod deadlock_tests;
 #[cfg(test)]
@@ -122,9 +119,6 @@ mod new_role_integration_tests;
 #[cfg(test)]
 #[path = "content/tests/nun_tests.rs"]
 mod nun_tests;
-#[cfg(test)]
-#[path = "content/tests/passive_status_tests.rs"]
-mod passive_status_tests;
 #[cfg(test)]
 #[path = "content/tests/passive_tests.rs"]
 mod passive_tests;

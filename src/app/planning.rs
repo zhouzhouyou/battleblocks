@@ -163,13 +163,54 @@ pub(super) struct AiPlanCache {
 }
 
 /// Ignore pacing and display history; retain every rule input and the random stream.
-pub(super) fn plan_key(mut state: debug::Snapshot) -> String {
+pub(super) fn plan_key(state: &debug::Snapshot) -> String {
+    // A compact canonical key: one allocation and no nested JSON strings. The
+    // previous key serialized the whole snapshot to JSON and then appended the
+    // same role states again through Debug.
+    format!(
+        "{:?}|{:?}|{:?}",
+        (
+            state.perspective_reversed,
+            state.board_mechanics,
+            &state.new_role_states,
+            &state.cooldowns.0,
+            state.reward_skill,
+            state.awakened,
+            &state.board,
+            state.hero,
+            state.enemy,
+            state.hp,
+            state.enemy_hp,
+        ),
+        (
+            state.mp,
+            state.enemy_mp,
+            state.enemy_turn,
+            state.action_done,
+            &state.pending,
+            state.bonuses,
+            state.armed_sides,
+            state.bonus,
+            state.armed,
+            state.chain,
+            state.reward,
+        ),
+        (
+            state.difficulty,
+            state.paused,
+            state.rng_state,
+            state.charge_damage.as_ref(),
+            state.round,
+        )
+    )
+}
+/// The historical key format, retained only where the enemy's reproducible
+/// hypothetical random stream is derived from it.
+fn legacy_plan_key(state: &debug::Snapshot) -> String {
+    let mut state = state.clone();
     state.deadline = 0.;
     state.enemy_clock = 0.;
     state.charge_remaining = 0.;
-    // Plans contain board/skill actions, never potion use. The simulation has no
-    // campaign inventory; potion effects are already represented by HP/MP and
-    // cooldowns, which remain in this key and still invalidate stale plans.
     state.rogue_potions = None;
     format!("{}:{:?}", state.json(), state.new_role_states)
 }
@@ -414,7 +455,7 @@ impl Session {
         if self.action_done || self.enemy_turn || self.hp == 0 || self.enemy == 0 {
             return None;
         }
-        let before = self.snapshot();
+        let before = plan_key(&self.plan_snapshot());
         let payment = match action {
             PlanAction::Cast(s, _, _) | PlanAction::Shoot(s, _) => {
                 content::payment_in(self.hero_id, self.hp, self.mp, s, self.rules(false))
@@ -482,7 +523,7 @@ impl Session {
         }
         Some(PlanStep {
             action,
-            before: plan_key(before).into(),
+            before: before.into(),
             name,
             mana_cost: payment.map_or(0, |p| p.mana),
             blood_cost: payment.map_or(0, |p| p.blood),
@@ -503,7 +544,7 @@ impl Session {
         policy: SearchPolicy,
     ) -> Rc<Vec<AiPlan>> {
         let initial = self.search_snapshot(side);
-        let key = plan_key(initial.clone());
+        let key = plan_key(&initial);
         if let Some(cache) = self
             .plan_cache
             .as_ref()
@@ -573,10 +614,10 @@ impl Session {
                             candidate.score -= WIN_SCORE;
                         }
                         if model.action_done || model.hp == 0 || model.enemy == 0 {
-                            candidate.end_state = Some(Rc::new(model.snapshot()));
+                            candidate.end_state = Some(Rc::new(model.plan_snapshot()));
                             finished.push(candidate);
                         } else {
-                            next.push((model.snapshot(), candidate));
+                            next.push((model.plan_snapshot(), candidate));
                         }
                     }
                 }
@@ -720,14 +761,14 @@ impl Session {
         if state.perspective_reversed {
             state.rng_state = 0;
             let mut hasher = DefaultHasher::new();
-            plan_key(state.clone()).hash(&mut hasher);
+            legacy_plan_key(&state).hash(&mut hasher);
             state.rng_state = hasher.finish().max(1);
         }
         state
     }
 
     pub(super) fn ai_snapshot(&self, side: bool) -> debug::Snapshot {
-        let mut state = self.snapshot();
+        let mut state = self.plan_snapshot();
         if side {
             state.perspective_reversed = !state.perspective_reversed;
             std::mem::swap(&mut state.hero, &mut state.enemy);
@@ -822,7 +863,7 @@ mod tests {
             for seed in [1, 42, 987654321] {
                 s.restore(position.clone());
                 rng::srand(seed);
-                let before = plan_key(s.snapshot());
+                let before = plan_key(&s.snapshot());
                 let plans = s.ranked_ai_plans_with(true, SearchPolicy::for_level(level));
                 let choices: Vec<_> = plans
                     .iter()
@@ -843,7 +884,7 @@ mod tests {
                 } else {
                     expected = Some(choices);
                 }
-                assert_eq!(plan_key(s.snapshot()), before);
+                assert_eq!(plan_key(&s.snapshot()), before);
                 assert_eq!(rng::state(), seed);
                 let mut model = Session::new_simulation();
                 model.prepare_headless_batch();
@@ -917,7 +958,7 @@ mod tests {
                 let before = s.snapshot();
                 let policy = SearchPolicy::for_level(1);
                 let plans = s.ranked_ai_plans_with(false, policy);
-                assert_eq!(plan_key(s.snapshot()), plan_key(before.clone()));
+                assert_eq!(plan_key(&s.snapshot()), plan_key(&before));
                 let best = &plans[0];
                 assert!(matches!(
                     best.steps[0].action,
@@ -979,7 +1020,7 @@ mod tests {
         s.b = board::fresh_for(s.hero_id);
         let before = s.snapshot();
         let plans = s.ranked_ai_plans_with(false, SearchPolicy::for_level(1));
-        assert_eq!(plan_key(s.snapshot()), plan_key(before.clone()));
+        assert_eq!(plan_key(&s.snapshot()), plan_key(&before));
         for skill in [content::Skill::PortalPair, content::Skill::GravityShift] {
             let plan = plans
                 .iter()
@@ -1091,7 +1132,7 @@ mod tests {
             .unwrap();
         assert!(s.simulate_plan_step(action).is_some());
         assert!(s.finish_turn());
-        let predicted = plan_key(s.snapshot());
+        let predicted = plan_key(&s.snapshot());
 
         s.restore(before);
         let mut frame = Frame::headless(1. / 60.);
@@ -1107,7 +1148,7 @@ mod tests {
             }
         }
         assert!(switched, "real frames never completed the hand-off");
-        assert_eq!(plan_key(s.snapshot()), predicted);
+        assert_eq!(plan_key(&s.snapshot()), predicted);
     }
 
     #[test]

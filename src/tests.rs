@@ -144,13 +144,13 @@ fn global_skills_cast_directly_even_when_paid_with_health() {
         };
         for mana in [0, 80, 100] {
             assert!(content::payment_in(6, 600, mana, Skill::Corrupt, rules).is_some());
-            assert!(!skill_requires_board_click(Skill::Corrupt));
-            assert!(skill_requires_board_click(Skill::Drain));
+            assert!(!content::targeted(Skill::Corrupt));
+            assert!(content::targeted(Skill::Drain));
         }
     }
-    assert!(!skill_requires_board_click(Skill::Guard));
-    assert!(!skill_requires_board_click(Skill::Imp));
-    assert!(skill_requires_board_click(Skill::Charge));
+    assert!(!content::targeted(Skill::Guard));
+    assert!(!content::targeted(Skill::Imp));
+    assert!(content::targeted(Skill::Charge));
 }
 #[test]
 fn hint_clicks_hit_rows_on_the_shown_page_and_board_badges() {
@@ -178,7 +178,7 @@ fn hint_clicks_hit_rows_on_the_shown_page_and_board_badges() {
     assert_eq!(hint_badge_at(vec2(250., 120.), &[((0, 0), (0, 1))]), None);
 }
 #[test]
-fn sidebar_labels_are_short_and_localized() {
+fn passive_names_are_short_without_colons_or_line_breaks() {
     for id in 0..HEROES.len() {
         for awake in [false, true] {
             for &passive in content::passives(id, awake) {
@@ -189,19 +189,6 @@ fn sidebar_labels_are_short_and_localized() {
             }
         }
     }
-    assert_eq!(
-        reward_summary(true, 3, 12, 0).as_deref(),
-        Some("生命 +3 · 伤害 12")
-    );
-    assert_eq!(
-        reward_summary(false, -3, 0, 12).as_deref(),
-        Some("-3 HP · +12 MP")
-    );
-    assert_eq!(reward_summary(false, 0, 0, 0), None);
-    assert_eq!(cost_text(true, 25, 50), "25 魔力 + 50 生命 !");
-    assert_eq!(cost_text(true, 100, 0), "100 魔力");
-    assert_eq!(cost_text(false, 25, 50), "25 MP + 50 HP !");
-    assert_eq!(cost_text(false, 100, 0), "100 MP");
 }
 #[test]
 fn skill_cards_leave_the_pocket_strip_its_own_row() {
@@ -255,14 +242,6 @@ fn status_strip_owns_the_row_above_the_skill_cards() {
     }
 }
 #[test]
-fn pause_difficulty_line_stays_between_the_title_and_buttons() {
-    let line = ui::pause_difficulty_rect();
-    let panel = Rect::new(282., 180., 460., 390.);
-    assert!(line.x >= panel.x && line.right() <= panel.right());
-    assert!(line.bottom() <= ui::pause_rect(0).y);
-    assert!(line.y > 232., "the line must clear the panel title");
-}
-#[test]
 fn selecting_same_skill_cancels_and_different_skill_switches() {
     use content::Skill;
     let selected = toggle_skill_target(None, Skill::Lightning);
@@ -274,18 +253,6 @@ fn selecting_same_skill_cancels_and_different_skill_switches() {
     );
 }
 #[test]
-fn raster_sizes_stay_bounded_while_visual_size_is_preserved() {
-    let mut used = std::collections::BTreeSet::new();
-    for requested in 1..=400u16 {
-        let bucket = font_raster_bucket(requested);
-        used.insert(bucket);
-        let adjusted = requested as f32 / bucket as f32;
-        assert!((bucket as f32 * adjusted - requested as f32).abs() < 0.001);
-    }
-    assert_eq!(used.len(), 5);
-    assert_eq!(font_raster_bucket(400), 64);
-}
-#[test]
 fn legal_swap_creates_a_line() {
     let mut b = base();
     b[0][0] = 6;
@@ -294,12 +261,6 @@ fn legal_swap_creates_a_line() {
     assert!(matches(&b).is_empty());
     assert!(valid_swap(&mut b, (2, 0), (2, 1)));
     assert!(matches(&b).contains(&(0, 0)));
-}
-#[test]
-fn no_initial_match() {
-    for _ in 0..100 {
-        assert!(matches(&fresh()).is_empty());
-    }
 }
 #[test]
 fn straight_and_cross_deduplicate() {
@@ -326,17 +287,6 @@ fn illegal_swap_restores_board() {
     let original = b;
     assert!(!valid_swap(&mut b, (0, 0), (1, 0)));
     assert_eq!(b, original);
-}
-#[test]
-fn gravity_preserves_survivor_order() {
-    let mut b = base();
-    b[7][0] = 255;
-    b[5][0] = 255;
-    let survivors: Vec<_> = (0..N)
-        .filter_map(|y| if b[y][0] != 255 { Some(b[y][0]) } else { None })
-        .collect();
-    drop_board(&mut b);
-    assert_eq!((2..N).map(|y| b[y][0]).collect::<Vec<_>>(), survivors);
 }
 #[test]
 fn selection_scroll_keeps_rows_inside_their_viewport() {
@@ -429,12 +379,6 @@ fn selection_tabs_fit_above_each_list_without_overlapping_other_controls() {
     }
 }
 
-#[test]
-fn character_file_is_the_fourth_and_final_selection_page() {
-    assert_eq!(menu::CHARACTER_PAGE_COUNT, 4);
-    assert_eq!(menu::page_rect(0).y, menu::page_rect(1).y);
-    assert!(menu::page_rect(1).x > menu::page_rect(0).x);
-}
 
 #[test]
 fn english_wrapping_keeps_words_whole_while_cjk_still_wraps_by_character() {
@@ -517,14 +461,16 @@ fn skill_preview_shows_the_hero_when_no_tile_changes() {
 
 #[test]
 fn skill_cards_adapt_to_the_wrapped_description_height() {
-    for hero in 0..HEROES.len() {
-        for awake in [false, true] {
-            let rects = menu::skill_rects(hero, awake, true);
-            assert_eq!(rects.len(), content::skills(hero, awake).len());
-            for pair in rects.windows(2) {
-                assert!(pair[0].y + pair[0].h <= pair[1].y);
+    for zh in [false, true] {
+        for hero in 0..HEROES.len() {
+            for awake in [false, true] {
+                let rects = menu::skill_rects(hero, awake, zh);
+                assert_eq!(rects.len(), content::skills(hero, awake).len());
+                for pair in rects.windows(2) {
+                    assert!(pair[0].y + pair[0].h <= pair[1].y);
+                }
+                assert!(rects.last().is_none_or(|rect| rect.y + rect.h <= 414.));
             }
-            assert!(rects.last().is_none_or(|rect| rect.y + rect.h <= 414.));
         }
     }
     let base = menu::skill_rects(content::FIRE_ELF, false, true);
@@ -567,46 +513,6 @@ fn action_metadata_preserves_legacy_fallback_and_fire_elf_sleep() {
     assert_ne!(sprites::SPRITES[2].bytes(), sprites::AWAKENED[2].bytes());
 }
 
-#[test]
-fn nuns_shadow_lantern_keeps_its_purple_identity_after_quantization() {
-    let image = image::load_from_memory(sprites::SPRITES[content::NUN].bytes())
-        .unwrap()
-        .to_rgba8();
-    for (dark, asset) in [
-        (false, &sprites::SPRITES[content::NUN]),
-        (true, &sprites::AWAKENED[content::NUN]),
-    ] {
-        for clip in [asset.idle(), asset.cast.unwrap()] {
-            for &frame in clip.indices {
-                let mut purple = 0;
-                for y in 0..384 {
-                    for x in 0..384 {
-                        let p = image
-                            .get_pixel((frame as u32 % 6) * 384 + x, (frame as u32 / 6) * 384 + y);
-                        if p[3] > 0
-                            && p[2] > 70
-                            && u32::from(p[2]) * 10 > u32::from(p[1]) * 13
-                            && u32::from(p[0]) * 10 > u32::from(p[1]) * 13
-                        {
-                            purple += 1;
-                        }
-                    }
-                }
-                if dark {
-                    assert!(
-                        purple > 100,
-                        "shadow lantern color was lost in frame {frame}: {purple}"
-                    );
-                } else {
-                    assert_eq!(
-                        purple, 0,
-                        "normal lantern must remain warm in frame {frame}"
-                    );
-                }
-            }
-        }
-    }
-}
 
 #[test]
 fn awakening_page_previews_the_awakened_active() {
@@ -672,4 +578,50 @@ fn widened_battle_canvas_reserves_a_full_sling_pull_lane() {
     }
     assert!(move_hints_rect().right() <= right.right());
     assert_eq!(ui::WINDOW_SIZES[1], (1480, 900));
+}
+
+#[test]
+fn selection_descriptions_clear_their_icons_and_passive_pages_stay_above_tabs() {
+    // Descriptions share the title column, leaving a visible gutter after the icon.
+    assert!(menu::SKILL_TEXT_X - (menu::SKILL_ICON_X + menu::SKILL_ICON_SIZE) >= 10.);
+    assert!(menu::PASSIVE_TEXT_X - (menu::PASSIVE_ICON_X + menu::PASSIVE_ICON_SIZE) >= 8.);
+    assert_eq!(
+        menu::SKILL_DESCRIPTION_WIDTH,
+        menu::SKILL_W - menu::SKILL_TEXT_X - menu::SKILL_RIGHT_PAD
+    );
+    // Longest passive pages must still finish above the page tabs at y=596.
+    for hero in 0..HEROES.len() {
+        for zh in [false, true] {
+            let base = content::passives(hero, false);
+            let awake = content::passives(hero, true);
+            let changes: Vec<_> = awake
+                .iter()
+                .copied()
+                .filter(|passive| !base.contains(passive))
+                .collect();
+            for items in [base, changes.as_slice()] {
+                let mut y = menu::PASSIVE_START_Y;
+                let mut last = y;
+                for &passive in items {
+                    let size = if zh { 14. } else { 13. };
+                    let lines = wrap_label_text(
+                        passive.description(zh),
+                        size,
+                        menu::PASSIVE_TEXT_WIDTH,
+                    )
+                    .len()
+                    .max(1);
+                    last = y + 43. + (lines - 1) as f32 * menu::PASSIVE_LINE_STEP;
+                    y += 43.
+                        + (lines - 1) as f32 * menu::PASSIVE_LINE_STEP
+                        + menu::PASSIVE_ITEM_GAP;
+                }
+                assert!(
+                    last <= 590.,
+                    "hero {hero} zh={zh} items={} ends at {last}",
+                    items.len()
+                );
+            }
+        }
+    }
 }

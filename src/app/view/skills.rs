@@ -268,16 +268,41 @@ impl Session {
                 };
                 let range = (targeted || profile.random_target) && exact_target.is_none();
                 let (low, high) = if range {
-                    content::preview_range_in(
+                    // Hovering a target-selection skill asks for a range over
+                    // every legal cell. The answer only changes with the
+                    // position, so reuse it across the frames of one hover.
+                    let key = SkillRangeKey {
+                        board: self.b,
                         skill,
-                        &self.b,
-                        id,
-                        health,
-                        forecast_mana,
-                        opponent,
-                        boost,
+                        hero: id,
+                        hp: health,
+                        mp: forecast_mana,
+                        opponent_hp: opponent,
+                        bonus: boost,
                         rules,
-                    )
+                    };
+                    match self
+                        .skill_range_cache
+                        .as_ref()
+                        .filter(|(cached, _)| *cached == key)
+                        .map(|(_, value)| *value)
+                    {
+                        Some(value) => value,
+                        None => {
+                            let value = content::preview_range_in(
+                                skill,
+                                &self.b,
+                                id,
+                                health,
+                                forecast_mana,
+                                opponent,
+                                boost,
+                                rules,
+                            );
+                            self.skill_range_cache = Some((key, value));
+                            value
+                        }
+                    }
                 } else {
                     let result = content::preview_rewards_in(
                         skill,

@@ -403,10 +403,6 @@ pub(crate) fn cost_text(zh: bool, mana: i32, blood: i32) -> String {
         format_text(zh, "skill.cost_mana_only", &[&mana])
     }
 }
-#[cfg(test)]
-pub(crate) fn skill_requires_board_click(skill: content::Skill) -> bool {
-    content::targeted(skill)
-}
 pub(crate) fn toggle_skill_target(
     current: Option<content::Skill>,
     skill: content::Skill,
