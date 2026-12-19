@@ -148,7 +148,8 @@ impl Session {
     }
 
     pub(in crate::app) fn hints_ready(&self, frame: &Frame) -> bool {
-        self.targeting.is_none()
+        !self.enemy_turn
+            && self.targeting.is_none()
             && self.new_role_states[self.enemy_turn as usize].turn_start_done
             && !self.action_done
             && self.pending.is_empty()

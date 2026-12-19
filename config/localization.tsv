@@ -27,7 +27,6 @@ ui.gravity.until_enemy	Until the enemy's next turn	至敌方下回合
 ui.gravity.until_yours	Until your next turn	至你的下回合
 ui.gravity.up	Up	向上
 ui.hints.draw_hints.blue_tiles_gold_columns_hold_h_cli	Blue: tiles · Gold: columns · hold H + click a number	蓝色：两格交换 / 金色：整列交换 · 按住 H 点编号即可执行
-ui.hints.draw_hints.blue_tiles_gold_whole_columns	Blue: tiles / Gold: whole columns	蓝色：两格交换 / 金色：整列交换
 ui.turns.actions_text.board_reroll	Board reroll	重排棋盘
 ui.turns.actions_text.sleep	Sleep	沉睡
 ui.battlefield.draw_board.cancel_esc_right_click	Cancel · Esc / right click	取消 · Esc / 右键
@@ -81,7 +80,6 @@ ui.menu.draw.character_form	Character form: {0}	角色形态：{0}
 ui.menu.draw.cast_animation	Cast animation	施法动作
 ui.shared.enemy	Enemy	敌方
 ui.hud.draw_turns.enemy_is_choosing	Enemy is choosing	敌方思考中
-ui.hints.draw_hints.enemy_moves_view_only	Enemy moves: view only	敌方的交换，仅供查看
 ui.hud.draw_turns.enemy_turn	Enemy turn	敌方回合
 ui.screen.draw_opponents.enter_start_battle	Start battle [Enter]	开始对战 [Enter]
 ui.screen.draw_panel.esc_close	Esc: Close	Esc：关闭
