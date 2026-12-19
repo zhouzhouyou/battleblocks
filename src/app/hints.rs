@@ -89,6 +89,24 @@ mod tests {
         assert!(session.hint_cache.is_none());
         assert!(!Rc::ptr_eq(&first, &session.ranked_hints(false)));
     }
+
+    #[test]
+    fn hints_are_hidden_and_inactive_on_the_enemy_turn() {
+        let mut session = Session::new_headless();
+        session.prepare_headless_batch();
+        session.new_role_states[0].turn_start_done = true;
+        let frame = Frame::headless(0.);
+        assert!(session.hints_ready(&frame));
+        session.enemy_turn = true;
+        session.new_role_states[1].turn_start_done = true;
+        assert!(!session.hints_ready(&frame));
+        session.set_plan_hints(true);
+        assert!(!session.advanced_hints);
+        session.enemy_turn = false;
+        assert!(session.hints_ready(&frame));
+        session.set_plan_hints(true);
+        assert!(session.advanced_hints);
+    }
 }
 
 use super::planning::{plan_key, AiPlan};
@@ -421,6 +439,8 @@ mod plan_regression_tests {
 
 impl Session {
     pub(super) fn set_plan_hints(&mut self, enabled: bool) {
+        // Plan hints cannot be opened while the opponent is acting.
+        let enabled = enabled && !self.enemy_turn;
         self.advanced_hints = enabled;
         self.move_hint_page = 0;
         self.hint_queue.clear();
